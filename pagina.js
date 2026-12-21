@@ -1,0 +1,817 @@
+/* Nuestra primera Navidad — «La cena para dos».
+   Los textos viajan cifrados en datos/h.bin (PBKDF2-SHA256 310 000 + AES-256-GCM:
+   16 bytes de sal, 12 de iv y el resto cifrado). Se cifran con herramientas/cifrar.py.
+   ?dev lee privado/textos.json sin cifrar (solo existe en el PC) y acepta ?ahora=ISO
+   para probar la cuenta regresiva; sin ?dev ninguna de las dos cosas hace nada. */
+'use strict';
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => [...document.querySelectorAll(s)];
+  const params = new URLSearchParams(location.search);
+  const DEV = params.has('dev');
+  const LS_CLAVE = 'npn-clave';
+  const LS_ESTADO = 'npn-estado';
+  const REQUISITOS_BRINDIS = ['plato', 'caja', 'velas', 'p24'];
+
+  let T = null;               // los textos, ya descifrados
+  let estado = cargarEstado();
+  let relojHoja = null;       // intervalo de la cuenta regresiva dentro de la hoja
+  let brindado = false;
+
+  // ?dev&ahora=ISO: la página arranca a esa hora y el reloj sigue corriendo desde ahí
+  const desfase = (DEV && params.get('ahora')) ? new Date(params.get('ahora')) - Date.now() : 0;
+  const ahora = () => new Date(Date.now() + desfase);
+
+  /* ---------------- Estado guardado en el teléfono ---------------- */
+  function cargarEstado() {
+    const base = { platos: { el: false, ella: false }, velas: [false, false, false, false], tio: false, p24: false, p25: false, vistos: [] };
+    try {
+      const g = JSON.parse(localStorage.getItem(LS_ESTADO) || 'null');
+      return g ? Object.assign(base, g) : base;
+    } catch (e) { return base; }
+  }
+  function guardar() { try { localStorage.setItem(LS_ESTADO, JSON.stringify(estado)); } catch (e) {} }
+  function marcarVisto(que) {
+    if (!estado.vistos.includes(que)) { estado.vistos.push(que); guardar(); }
+    $('#pista').classList.add('oculta');
+  }
+
+  /* ---------------- Descifrado ---------------- */
+  let claveUsada = null;      // la clave que abrió los textos: con ella se abre también la canción
+
+  /* Baja un archivo; con alProgreso(0..1) avisa cuánto lleva (la canción pesa 11,8 MB) */
+  async function bajar(url, opciones, alProgreso) {
+    const r = await fetch(url, opciones);
+    if (!r.ok) throw new Error('red');
+    const total = +r.headers.get('Content-Length') || 0;
+    if (!alProgreso || !total || !r.body) return new Uint8Array(await r.arrayBuffer());
+    const lector = r.body.getReader(), trozos = [];
+    let llevo = 0;
+    for (;;) {
+      const { done, value } = await lector.read();
+      if (done) break;
+      trozos.push(value); llevo += value.length;
+      alProgreso(Math.min(1, llevo / total));
+    }
+    const buf = new Uint8Array(llevo);
+    let i = 0;
+    for (const t of trozos) { buf.set(t, i); i += t.length; }
+    return buf;
+  }
+
+  async function abrirCifrado(buf, clave) {
+    const sal = buf.slice(0, 16), iv = buf.slice(16, 28), cifrado = buf.subarray(28);
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(clave), 'PBKDF2', false, ['deriveKey']);
+    const llave = await crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: sal, iterations: 310000, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    try { return await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, llave, cifrado); }
+    catch (e) { throw new Error('clave'); }
+  }
+
+  async function descifrar(clave) {
+    const claro = await abrirCifrado(await bajar('datos/h.bin', { cache: 'no-store' }), clave);
+    claveUsada = clave;
+    return JSON.parse(new TextDecoder().decode(claro));
+  }
+
+  async function iniciar() {
+    if (DEV) {
+      const r = await fetch('privado/textos.json', { cache: 'no-store' });
+      return servir(await r.json());
+    }
+    const guardada = localStorage.getItem(LS_CLAVE);
+    if (guardada) {
+      try { return servir(await descifrar(guardada)); }
+      catch (e) { if (e.message === 'clave') localStorage.removeItem(LS_CLAVE); }
+    }
+    $('#clave').focus();
+  }
+
+  $('#formClave').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const clave = $('#clave').value.trim();
+    if (!clave) return;
+    const boton = $('#formClave button'), msg = $('#claveMsg');
+    boton.disabled = true; msg.textContent = 'poniendo la mesa…';
+    try {
+      const datos = await descifrar(clave);
+      try { localStorage.setItem(LS_CLAVE, clave); } catch (e) {}
+      msg.textContent = '';
+      servir(datos);
+    } catch (e) {
+      msg.textContent = e.message === 'clave' ? 'Esa no es 💗 Inténtalo otra vez.' : 'No pude traer la mesa. Revisa el internet y vuelve a intentar.';
+      boton.disabled = false;
+    }
+  });
+
+  /* ---------------- La mesa ---------------- */
+  function servir(datos) {
+    T = datos;
+    $('#tarjetaEl').textContent = T.tarjetas.el;
+    $('#tarjetaElla').textContent = T.tarjetas.ella;
+    $('#lugarEl').textContent = T.lugares.el;
+    $('#lugarElla').textContent = T.lugares.ella;
+
+    const entrada = $('#entrada');
+    entrada.classList.add('sale');
+    setTimeout(() => { entrada.hidden = true; }, 650);
+
+    const escena = $('#escena'), mesa = $('#mesa');
+    escena.hidden = false;
+    $$('#mesa .obj').forEach((el, i) => el.style.setProperty('--orden', i));
+    restaurar();
+    mesa.classList.add('intro');
+    setTimeout(() => {
+      mesa.classList.remove('intro');
+      mesa.classList.add('servida');
+      marcarNuevos();
+    }, 3400);
+    actualizarEtiqueta25();
+    setInterval(actualizarEtiqueta25, 20000);
+    window.addEventListener('resize', () => { if (brindado) juntarCopas(false); });
+    if (estado.vistos.length) $('#pista').classList.add('oculta');
+  }
+
+  function restaurar() {
+    for (const q of ['el', 'ella']) if (estado.platos[q]) $(`.plato[data-quien="${q}"]`).classList.add('destapado');
+    estado.velas.forEach((v, i) => { if (v) $(`.vela[data-i="${i}"]`).classList.add('encendida'); });
+    if (estado.tio) $('.vela-tio').classList.add('encendida');
+    if (estado.p24) $('.paquete-24').classList.add('abierto');
+    if (estado.p25) $('.paquete-25').classList.add('abierto');
+    actualizarLuz();
+  }
+
+  /* Lo que no se ha tocado late suave; cada uno con su retraso, para que no laten todos a la vez */
+  function marcarNuevos() {
+    const tocado = {
+      plato: (el) => estado.platos[el.dataset.quien],
+      musica: () => estado.vistos.includes('caja'),
+      vela: (el) => el.classList.contains('vela-tio') ? estado.tio : estado.velas[+el.dataset.i],
+      paquete: (el) => estado['p' + el.dataset.p],
+      copa: () => brindado,
+    };
+    $$('#mesa button.obj').forEach((el, i) => {
+      const tipo = Object.keys(tocado).find((k) => el.classList.contains(k));
+      el.classList.toggle('nuevo', !(tipo && tocado[tipo](el)));
+      el.style.setProperty('--retraso', (i * 0.37 % 3.2).toFixed(2) + 's');
+    });
+  }
+  const yaNoEsNuevo = (el) => el.classList.remove('nuevo');
+
+  function actualizarLuz() {
+    const n = estado.velas.filter(Boolean).length + (estado.tio ? 0.6 : 0);
+    $('#mesa').style.setProperty('--luz', Math.min(1, n / 4.6).toFixed(2));
+  }
+
+  /* ---------------- Platos ---------------- */
+  $$('.plato').forEach((el) => el.addEventListener('click', () => {
+    const q = el.dataset.quien;
+    yaNoEsNuevo(el);
+    const primera = !estado.platos[q];
+    el.classList.add('destapado');
+    estado.platos[q] = true; guardar(); marcarVisto('plato');
+    const p = T.platos[q];
+    setTimeout(() => abrirHoja({ sobre: T.lugares[q], titulo: p.titulo, texto: p.texto }), primera ? 850 : 0);
+  }));
+
+  /* ---------------- Sonido: todo sintetizado con Web Audio (no hay archivos de audio) ----------------
+     El contexto se crea o se despierta dentro de un toque: el navegador no deja sonar nada antes. */
+  const Sonido = (() => {
+    let ctx = null, salida = null, ruidoBuf = null;
+    function contexto() {
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        ctx = new AC();
+        salida = ctx.createGain(); salida.gain.value = 0.9;
+        const comp = ctx.createDynamicsCompressor();          // que los acordes no saturen
+        const sala = ctx.createConvolver(); sala.buffer = impulso(1.8);
+        const humedo = ctx.createGain(); humedo.gain.value = 0.28;
+        salida.connect(comp); salida.connect(sala); sala.connect(humedo); humedo.connect(comp);
+        comp.connect(ctx.destination);
+      }
+      if (ctx.state === 'suspended' && !document.hidden) ctx.resume();
+      return ctx;
+    }
+    function impulso(seg) {                                   // eco de una sala pequeña, hecho de ruido que se apaga
+      const n = Math.floor(ctx.sampleRate * seg), b = ctx.createBuffer(2, n, ctx.sampleRate);
+      for (let c = 0; c < 2; c++) {
+        const d = b.getChannelData(c);
+        for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2);
+      }
+      return b;
+    }
+    function ruido() {
+      if (!ruidoBuf) {
+        ruidoBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+        const d = ruidoBuf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      return ruidoBuf;
+    }
+    function tono(t, f, g, tau) {
+      const o = ctx.createOscillator(), a = ctx.createGain();
+      o.frequency.value = f;
+      a.gain.setValueAtTime(0, t);
+      a.gain.linearRampToValueAtTime(g, t + 0.004);
+      a.gain.setTargetAtTime(0, t + 0.004, tau);
+      o.connect(a); a.connect(salida);
+      o.start(t); o.stop(t + 0.01 + tau * 7);
+    }
+    /* Una púa de caja de música: la fundamental, un poco de octava y un «tin» inarmónico muy corto.
+       Desafinada ±4 cents al azar: una caja de música de verdad nunca está perfecta. */
+    function pua(t, f, g) {
+      const tau = Math.min(1.1, Math.max(0.22, 0.6 * Math.pow(660 / f, 0.6)));
+      const f0 = f * Math.pow(2, (Math.random() - 0.5) * 8 / 1200);
+      tono(t, f0, g, tau);
+      tono(t, f0 * 2, g * 0.1, tau * 0.4);
+      if (f0 * 5.4 < 9000) tono(t, f0 * 5.4, g * 0.12, 0.04);
+    }
+    function soplo(t, frec, q, g, tau, dur) {
+      const s = ctx.createBufferSource(), fil = ctx.createBiquadFilter(), a = ctx.createGain();
+      s.buffer = ruido(); fil.type = 'bandpass'; fil.frequency.value = frec; fil.Q.value = q;
+      a.gain.setValueAtTime(0, t);
+      a.gain.linearRampToValueAtTime(g, t + 0.01);
+      a.gain.setTargetAtTime(0, t + 0.01, tau);
+      s.connect(fil); fil.connect(a); a.connect(salida);
+      s.start(t, Math.random() * 0.4); s.stop(t + dur);
+    }
+    /* El fósforo: el raspón y luego el «fff» de la llama */
+    function fosforo(suave) {
+      if (!contexto()) return;
+      const t = ctx.currentTime + 0.02, k = suave ? 0.5 : 1;
+      soplo(t, 3200, 0.9, 0.2 * k, 0.07, 0.5);
+      soplo(t + 0.05, 700, 0.7, 0.09 * k, 0.28, 1.2);
+    }
+    /* Para la vela pequeña: una campanita muy baja, después de prenderla */
+    function campanita() {
+      if (!contexto()) return;
+      const t = ctx.currentTime + 0.9;
+      tono(t, 1046.5, 0.06, 1.4);
+      tono(t + 0.003, 1568, 0.025, 1.0);
+      tono(t, 2093, 0.015, 0.5);
+    }
+    /* Papel de seda: varios roces cortos al azar */
+    function papel() {
+      if (!contexto()) return;
+      const t = ctx.currentTime + 0.02;
+      for (let i = 0; i < 7; i++) soplo(t + i * 0.07 + Math.random() * 0.05, 1800 + Math.random() * 2500, 0.6, 0.05 + Math.random() * 0.05, 0.03, 0.2);
+    }
+    /* Un arpegio con las púas de la caja de música (Do Mi Sol Do), para cuando algo se abre */
+    function arpegio(retraso) {
+      if (!contexto()) return;
+      const t = ctx.currentTime + (retraso || 0);
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => pua(t + i * 0.11, f, 0.13));
+    }
+    /* Golpecito sobre la caja cerrada */
+    function toc() {
+      if (!contexto()) return;
+      const t = ctx.currentTime + 0.01;
+      tono(t, 150, 0.22, 0.05); tono(t, 95, 0.18, 0.08);
+      soplo(t, 900, 0.8, 0.06, 0.03, 0.15);
+    }
+    /* Dos copas que chocan: parciales altos del cristal, uno de cada copa, apenas desafinados entre sí */
+    function chin(en) {
+      if (!contexto()) return;
+      const t = ctx.currentTime + (en || 0);
+      [[2490, 0.05, 0.9], [3720, 0.03, 0.55], [5130, 0.02, 0.3]].forEach(([f, g, tau]) => {
+        tono(t, f, g, tau); tono(t + 0.002, f * 1.012, g * 0.8, tau * 0.9);
+      });
+      soplo(t, 6500, 1, 0.05, 0.008, 0.05);
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (!ctx) return;
+      if (document.hidden) ctx.suspend(); else if (Caja.sonando) ctx.resume();
+    });
+    return { contexto, pua, fosforo, campanita, papel, arpegio, toc, chin, get ctx() { return ctx; } };
+  })();
+
+  /* ---------------- Caja de música: «Noche de paz» ----------------
+     Franz Gruber, 1818 (dominio público). Notada aquí en Do, en 6/8, contando en corcheas.
+     La melodía va una octava arriba de lo escrito para coro (registro de caja de música). */
+  const NOTAS = (() => {
+    const hz = (n) => {
+      const m = /^([A-G])(#?)(\d)$/.exec(n);
+      const semi = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0);
+      return 440 * Math.pow(2, (semi + 12 * (+m[3] + 1) - 69) / 12);
+    };
+    const melodia = [
+      ['G5', 1.5], ['A5', .5], ['G5', 1], ['E5', 3],  ['G5', 1.5], ['A5', .5], ['G5', 1], ['E5', 3],   // Noche de paz, noche de amor
+      ['D6', 2], ['D6', 1], ['B5', 3],                ['C6', 2], ['C6', 1], ['G5', 3],                 // todo duerme en derredor
+      ['A5', 2], ['A5', 1], ['C6', 1.5], ['B5', .5], ['A5', 1], ['G5', 1.5], ['A5', .5], ['G5', 1], ['E5', 3],
+      ['A5', 2], ['A5', 1], ['C6', 1.5], ['B5', .5], ['A5', 1], ['G5', 1.5], ['A5', .5], ['G5', 1], ['E5', 3],
+      ['D6', 2], ['D6', 1], ['F6', 1.5], ['D6', .5], ['B5', 1], ['C6', 3], ['E6', 3],
+      ['C6', 1.5], ['G5', .5], ['E5', 1], ['G5', 1.5], ['F5', .5], ['D5', 1], ['C5', 6],
+    ];
+    // Un acorde por compás (dos donde cambia a mitad): bajo en el 1.er pulso, otra nota en el 2.º
+    const acorde = { C: ['C4', 'E4', 'G4'], G: ['G3', 'B3', 'D4'], F: ['F3', 'A3', 'C4'] };
+    const compases = ['C', 'C', 'G', 'C', 'F', 'C', 'F', 'C', 'G', 'C', 'CG', 'C'];
+    const lista = [];
+    let p = 0;
+    for (const [n, d] of melodia) { lista.push({ p, f: hz(n), g: 0.2, mel: true }); p += d; }
+    compases.forEach((c, i) => {
+      const a1 = acorde[c[0]], a2 = acorde[c[1] || c[0]];
+      lista.push({ p: i * 6, f: hz(a1[0]), g: 0.11 }, { p: i * 6, f: hz(a1[1]), g: 0.06 }, { p: i * 6 + 3, f: hz(a2[2]), g: 0.08 });
+    });
+    lista.sort((a, b) => a.p - b.p);
+    lista.largo = 75;                // 72 corcheas + un respiro antes de volver a empezar
+    return lista;
+  })();
+
+  const musica = $('.musica'), manivela = $('.manivela');
+  const reducido = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* El motor: la «posición» avanza en corcheas a la velocidad del momento; cada 25 ms se agendan
+     las notas que caen en los próximos 150 ms. Así la velocidad puede cambiar sin cortar nada. */
+  const Caja = (() => {
+    const CORCHEA = 0.36;            // segundos por corchea a velocidad 1 (negra con puntillo ≈ 56)
+    let sonando = false, cerrando = false, girando = false;
+    let pos = 0, tRef = 0, vel = 0, siguiente = 0, vuelta = 0, reloj = null;
+    let giroVel = 1, ultMov = 0, notas = 0;
+
+    function iniciar() {
+      const c = Sonido.contexto();
+      if (!c) return;
+      if (!sonando) { pos = 0; siguiente = 0; vuelta = 0; vel = 0.55; }
+      sonando = true; cerrando = false;
+      tRef = c.currentTime;
+      clearInterval(reloj); reloj = setInterval(paso, 25);
+      paso();
+    }
+    function parar() { if (sonando) cerrando = true; }      // la cuerda se acaba: se frena hasta callarse
+    function detener() { clearInterval(reloj); reloj = null; sonando = false; cerrando = false; girando = false; }
+
+    function paso() {
+      const c = Sonido.ctx, ahoraA = c.currentTime, dt = Math.max(0, ahoraA - tRef);
+      tRef = ahoraA;
+      let meta = 1, lento = 0.9;
+      if (cerrando) { meta = 0; lento = 0.7; }
+      else if (girando) { meta = performance.now() - ultMov > 160 ? 0.25 : giroVel; lento = 0.18; }
+      vel += (meta - vel) * (1 - Math.exp(-dt / lento));
+      pos += dt * vel / CORCHEA;
+      if (cerrando && vel < 0.04) { detener(); return; }
+      const r = vel / CORCHEA;                                  // corcheas por segundo
+      while (r > 0.05) {
+        const n = NOTAS[siguiente], p = vuelta * NOTAS.largo + n.p;
+        const t = ahoraA + (p - pos) / r;
+        if (t > ahoraA + 0.15) break;
+        if (p >= pos - 0.25) {
+          Sonido.pua(Math.max(ahoraA, t), n.f, n.g * (cerrando ? Math.min(1, 0.3 + vel * 1.5) : 1));
+          notas++;
+          if (n.mel) notaQueFlota(Math.max(0, t - ahoraA));
+        }
+        if (++siguiente >= NOTAS.length) { siguiente = 0; vuelta++; }
+      }
+      manivela.style.rotate = (pos * 60 % 360).toFixed(1) + 'deg';  // una vuelta por compás
+    }
+    /* El dedo: lo que recorre por segundo, medido en vueltas de una manivela de radio `radio` */
+    function mover(px, ms, radio) {
+      if (ms <= 0) return;
+      const vueltas = (px / (ms / 1000)) / (2 * Math.PI * radio);
+      giroVel += (Math.min(2.6, Math.max(0.25, vueltas / 1.1)) - giroVel) * 0.35;
+      ultMov = performance.now();
+    }
+    function girar(si) { girando = si; if (si) { giroVel = vel || 1; ultMov = performance.now(); } }
+    return { iniciar, parar, mover, girar,
+      get sonando() { return sonando; }, get vel() { return vel; }, get notas() { return notas; } };
+  })();
+
+  /* Las notitas doradas que salen de la caja mientras suena */
+  let flotando = 0;
+  function notaQueFlota(retraso, donde = musica) {
+    if (reducido || flotando > 6) return;
+    flotando++;
+    setTimeout(() => {
+      const s = document.createElement('span');
+      s.className = 'nota-flota';
+      s.textContent = Math.random() < 0.6 ? '♪' : '♫';
+      const dx = (Math.random() * 2 - 1) * 60;
+      donde.append(s);
+      const a = s.animate([
+        { opacity: 0, transform: 'translate(-50%, 0) scale(.6)' },
+        { opacity: 1, offset: 0.2 },
+        { opacity: 0, transform: `translate(calc(-50% + ${dx}%), -260%) scale(1) rotate(${dx / 4}deg)` },
+      ], { duration: 1700, easing: 'ease-out' });
+      a.onfinish = () => { s.remove(); flotando--; };
+    }, retraso * 1000);
+  }
+
+  /* ---------------- Su canción (paquete del 24, D-14) ----------------
+     La hizo él para sonar EN BUCLE: se repite sin fin y entre el final y el comienzo hay un fundido
+     cruzado de 5 s (lo eligió él: privado/pruebas/bucle-fundido-5s.mp3). Al archivo no se le toca nada.
+     Dos <audio> que se turnan: 5 s antes del final, el otro arranca desde 0 y se cruzan con potencia
+     constante (coseno/seno, como el qsin de ffmpeg con que se hizo la prueba). No pasa por Web Audio:
+     ni la sala ni el compresor de la caja. Viaja cifrada en datos/c.bin con la misma clave y se abre a
+     un Blob. Con la pestaña oculta se pausa (los relojes de una pestaña oculta se frenan y el cruce
+     fallaría) y sigue al volver. La caja de música y la canción nunca suenan a la vez. */
+  const Cancion = (() => {
+    const FUNDIDO = 5;
+    let url = null, cargando = null, progreso = 0, error = false;
+    let els = [], actual = 0, cruzando = false, sonando = false, reloj = null, dormida = false, vueltas = 0, ultNota = 0;
+    const oyentes = new Set();
+    const emitir = () => oyentes.forEach((f) => f());
+
+    function traer() {
+      if (url) return Promise.resolve();
+      if (!cargando) {
+        error = false; progreso = 0; emitir();
+        const alProgreso = (p) => { progreso = p; emitir(); };
+        cargando = (async () => {
+          const datos = DEV
+            ? await bajar('material/Robot_Voices__Lover.mp3', {}, alProgreso)
+            : await abrirCifrado(await bajar('datos/c.bin', {}, alProgreso), claveUsada);
+          url = URL.createObjectURL(new Blob([datos], { type: 'audio/mpeg' }));
+          els = [new Audio(url), new Audio(url)];
+          els.forEach((e) => { e.preload = 'auto'; });
+          emitir();
+        })().catch((e) => { cargando = null; error = true; emitir(); throw e; });
+      }
+      return cargando;
+    }
+
+    function paso() {
+      const a = els[actual], b = els[1 - actual], d = a.duration;
+      if (!isFinite(d) || !d) return;
+      const falta = d - a.currentTime;
+      if (!cruzando && falta <= FUNDIDO) {
+        cruzando = true;
+        b.currentTime = 0; b.volume = 0;
+        b.play().catch(() => {});
+      }
+      if (cruzando) {
+        const p = Math.min(1, Math.max(0, 1 - falta / FUNDIDO));
+        a.volume = Math.cos(p * Math.PI / 2);
+        b.volume = Math.sin(p * Math.PI / 2);
+        if (p >= 1 || a.ended) {
+          a.pause(); a.volume = 1; b.volume = 1;
+          actual = 1 - actual; cruzando = false; vueltas++;
+        }
+      }
+      const t = performance.now();                       // una notita del paquete de vez en cuando
+      if (t - ultNota > 2600) { ultNota = t; notaQueFlota(0, $('.paquete-24')); }
+    }
+
+    async function tocar() {
+      dormida = false;
+      await traer();
+      if (musica.classList.contains('abierta')) cerrarCaja();
+      const quienes = cruzando ? els : [els[actual]];
+      try { await Promise.all(quienes.map((e) => e.play())); }
+      catch (e) { quienes.forEach((x) => x.pause()); sonando = false; emitir(); return false; }  // el navegador no dejó: que la toque ella
+      sonando = true;
+      clearInterval(reloj); reloj = setInterval(paso, 40);
+      emitir();
+      return true;
+    }
+    function pausar() {
+      sonando = false; clearInterval(reloj); reloj = null;
+      els.forEach((e) => e.pause());
+      emitir();
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && sonando) { pausar(); dormida = true; }
+      else if (!document.hidden && dormida) tocar().catch(() => {});
+    });
+
+    return {
+      traer, tocar, pausar, oyentes,
+      get sonando() { return sonando; }, get lista() { return !!url; }, get cargando() { return !!cargando && !url; },
+      get progreso() { return progreso; }, get error() { return error; },
+      // solo para la prueba (?dev): saltar cerca del final y mirar el cruce
+      get estadoPrueba() { return { actual, cruzando, vueltas, t: els.map((e) => +e.currentTime.toFixed(2)), v: els.map((e) => +e.volume.toFixed(2)), pausado: els.map((e) => e.paused), d: els[0] && els[0].duration }; },
+      saltar(seg) { els[actual].currentTime = seg; },
+    };
+  })();
+  // Mientras suena, el paquete abierto brilla suave (para que se sepa de dónde sale y dónde se pausa)
+  Cancion.oyentes.add(() => $('.paquete-24').classList.toggle('sonando', Cancion.sonando));
+
+  /* El reproductor que va en la hoja del paquete 24 */
+  function reproductor() {
+    const caja = document.createElement('div');
+    caja.className = 'reproductor';
+    const boton = document.createElement('button');
+    boton.type = 'button'; boton.className = 'repro-boton';
+    const nombre = document.createElement('p');
+    nombre.className = 'repro-nombre';
+    nombre.textContent = T.paquete24.cancion || '';
+    if (/\[BORRADOR/.test(nombre.textContent)) nombre.classList.add('borrador');
+    const estadoTxt = document.createElement('p');
+    estadoTxt.className = 'repro-estado';
+    caja.append(boton, nombre, estadoTxt);
+
+    const pintar = () => {
+      const C = Cancion;
+      const e = C.sonando ? 'sonando' : C.error ? 'error' : C.cargando ? 'cargando' : 'quieta';
+      caja.dataset.estado = e;
+      boton.textContent = C.sonando ? '❚❚' : '▶';
+      boton.setAttribute('aria-label', C.sonando ? 'Pausar la canción' : 'Tocar la canción');
+      estadoTxt.textContent = {
+        sonando: 'sonando · vuelve a empezar sola',
+        error: 'No pude traer la canción. Revisa el internet y toca ▶ otra vez.',
+        cargando: `trayendo la canción… ${Math.round(C.progreso * 100)} %`,
+        quieta: 'toca ▶ para escucharla',
+      }[e];
+    };
+    boton.addEventListener('click', () => {
+      if (Cancion.sonando) Cancion.pausar();
+      else Cancion.tocar().catch(() => {});
+    });
+    Cancion.oyentes.add(pintar);
+    caja.quitar = () => Cancion.oyentes.delete(pintar);
+    pintar();
+    return caja;
+  }
+
+  function abrirCaja() {
+    if (Cancion.sonando) Cancion.pausar();     // la caja y la canción no suenan a la vez
+    yaNoEsNuevo(musica);
+    musica.classList.add('abierta');
+    Caja.iniciar();
+    const primera = !estado.vistos.includes('caja');
+    marcarVisto('caja');
+    // La hoja solo la primera vez: después la caja es para jugar con la manivela
+    if (primera) setTimeout(() => { abrirHoja({ sobre: 'caja de música', titulo: T.caja.titulo, texto: T.caja.texto }); trasHoja = pistaManivela; }, 1400);
+    else pistaManivela();
+  }
+  function cerrarCaja() { musica.classList.remove('abierta'); Caja.parar(); }
+  function pistaManivela() {
+    if (!estado.vistos.includes('manivela') && musica.classList.contains('abierta')) avisar('Gira el dedo sobre la caja: más rápido, más despacio…');
+  }
+
+  /* Toque = abrir o cerrar; arrastrar sobre la caja abierta = girar la manivela.
+     Se abre en pointerup (en el teléfono es ahí donde el navegador deja arrancar el sonido). */
+  let gesto = null;
+  musica.addEventListener('pointerdown', (e) => {
+    if (!musica.classList.contains('abierta')) return;
+    gesto = { x: e.clientX, y: e.clientY, t: performance.now(), recorrido: 0 };
+    try { musica.setPointerCapture(e.pointerId); } catch (err) {}
+    Caja.girar(true);
+  });
+  musica.addEventListener('pointermove', (e) => {
+    if (!gesto) return;
+    const t = performance.now(), d = Math.hypot(e.clientX - gesto.x, e.clientY - gesto.y);
+    gesto.recorrido += d;
+    Caja.mover(d, t - gesto.t, musica.getBoundingClientRect().width * 0.35);
+    gesto.x = e.clientX; gesto.y = e.clientY; gesto.t = t;
+    if (gesto.recorrido > 80 && !estado.vistos.includes('manivela')) { estado.vistos.push('manivela'); guardar(); }
+  });
+  musica.addEventListener('pointerup', () => {
+    if (!gesto) { abrirCaja(); return; }
+    const fueToque = gesto.recorrido < 12;
+    gesto = null; Caja.girar(false);
+    if (fueToque) cerrarCaja();
+  });
+  musica.addEventListener('pointercancel', () => { if (gesto) { gesto = null; Caja.girar(false); } });
+  // Teclado o clic sin puntero (e.detail === 0): abre o cierra
+  musica.addEventListener('click', (e) => {
+    if (e.detail !== 0) return;
+    if (musica.classList.contains('abierta')) cerrarCaja(); else abrirCaja();
+  });
+
+  /* ---------------- Velas ---------------- */
+  // Cada llama con su propio ritmo, para que no titilen todas a la vez
+  $$('.vela').forEach((v) => {
+    const tio = v.classList.contains('vela-tio');
+    v.style.setProperty('--d1', ((tio ? 2.3 : 1.05) + Math.random() * 0.6).toFixed(2) + 's');
+    v.style.setProperty('--d2', ((tio ? 4.2 : 1.7) + Math.random() * 1.2).toFixed(2) + 's');
+    v.style.setProperty('--fase', (-Math.random() * 3).toFixed(2) + 's');
+  });
+  function prender(el) {
+    el.classList.add('encendida', 'prendiendo');
+    setTimeout(() => el.classList.remove('prendiendo'), el.classList.contains('vela-tio') ? 2600 : 1300);
+  }
+
+  $$('.vela:not(.vela-tio)').forEach((el) => el.addEventListener('click', () => {
+    const i = +el.dataset.i, mes = T.velas.meses[i];
+    yaNoEsNuevo(el);
+    if (!estado.velas[i]) {
+      estado.velas[i] = true; prender(el); Sonido.fosforo(); guardar(); actualizarLuz();
+      if (estado.velas.every(Boolean)) {
+        marcarVisto('velas');
+        setTimeout(() => abrirHoja({ sobre: 'cuatro velas', titulo: T.velas.titulo, texto: T.velas.texto }), 1100);
+        return;
+      }
+      const faltan = estado.velas.filter((v) => !v).length;
+      avisar(`${mes.nombre} · ${mes.frase}`, faltan);
+    } else {
+      avisar(`${mes.nombre} · ${mes.frase}`);
+    }
+  }));
+  const velaTio = $('.vela-tio');
+  velaTio.addEventListener('click', () => {
+    yaNoEsNuevo(velaTio);
+    const primera = !estado.tio;
+    if (primera) { prender(velaTio); Sonido.fosforo(true); Sonido.campanita(); }
+    estado.tio = true; guardar(); actualizarLuz();
+    setTimeout(() => abrirHoja({ sobre: T.tio.sobre, titulo: T.tio.titulo, texto: T.tio.texto }), primera ? 2200 : 0);
+  });
+
+  /* ---------------- Chispitas doradas (paquetes y brindis): puntos redondos, no estrellas ---------------- */
+  function chispas(x, y, n, alcance) {
+    if (reducido) return;
+    const mesa = $('#mesa'), m = mesa.getBoundingClientRect();
+    for (let i = 0; i < n; i++) {
+      const s = document.createElement('span');
+      s.className = 'chispa';
+      s.style.left = (x - m.left) + 'px'; s.style.top = (y - m.top) + 'px';
+      mesa.append(s);
+      const ang = Math.random() * Math.PI * 2, d = alcance * (0.45 + Math.random() * 0.55);
+      const a = s.animate([
+        { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+        { transform: `translate(calc(-50% + ${Math.cos(ang) * d}px), calc(-50% + ${Math.sin(ang) * d}px)) scale(.3)`, opacity: 0 },
+      ], { duration: 700 + Math.random() * 500, easing: 'cubic-bezier(.1,.7,.3,1)' });
+      a.onfinish = () => s.remove();
+    }
+  }
+  const centro = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width]; };
+
+  /* ---------------- Paquetes ----------------
+     Abrir: se suelta el moño y las dos tiras se van cada una a un lado (desatando), después se levanta
+     la tapa y se esponja el papel de seda (abierto + recien). Al recargar, solo «abierto»: sin función. */
+  function abrirPaquete(el, alFinal) {
+    el.classList.add('desatando');
+    Sonido.papel();
+    setTimeout(() => {
+      el.classList.add('abierto', 'recien');
+      Sonido.papel(); Sonido.arpegio(0.15);
+      if (navigator.vibrate) navigator.vibrate(18);
+      const [x, y, w] = centro(el); chispas(x, y, 14, w * 0.9);
+    }, 600);
+    setTimeout(() => el.classList.remove('desatando', 'recien'), 2400);
+    setTimeout(alFinal, 1500);
+  }
+
+  const p24 = $('.paquete-24'), p25 = $('.paquete-25');
+  p24.addEventListener('click', () => {
+    yaNoEsNuevo(p24);
+    const hoja = () => abrirHoja({ sobre: T.paquete24.sobre, titulo: T.paquete24.titulo, texto: T.paquete24.texto, extra: reproductor() });
+    if (estado.p24) { hoja(); return; }
+    estado.p24 = true; guardar(); marcarVisto('p24');
+    // La canción (11,8 MB, D-14) se baja SOLO desde aquí: al tocar el paquete (decisión suya), no antes.
+    // Empieza ya, mientras se desata, y la primera vez arranca sola (el toque cuenta como permiso del navegador).
+    Cancion.traer().catch(() => {});
+    abrirPaquete(p24, () => { hoja(); Cancion.tocar().catch(() => {}); });
+  });
+
+  const abre25 = () => new Date(T.paquete25.abre);
+  p25.addEventListener('click', () => {
+    yaNoEsNuevo(p25);
+    if (ahora() < abre25()) {
+      p25.classList.remove('sacude'); void p25.offsetWidth; p25.classList.add('sacude');
+      Sonido.toc();
+      abrirHoja({
+        sobre: T.paquete25.sobre, titulo: T.paquete25.cerrado_titulo,
+        texto: [{ clase: 'reloj', id: 'relojHoja', texto: cuentaRegresiva() }, ...T.paquete25.cerrado_texto],
+      });
+      relojHoja = setInterval(() => {
+        const r = $('#relojHoja');
+        if (!r) return;
+        // Llegó la hora mientras miraba la cuenta: se cierra la hoja y el paquete avisa
+        if (ahora() >= abre25()) {
+          cerrarHoja(); actualizarEtiqueta25();
+          p25.classList.remove('sacude'); void p25.offsetWidth; p25.classList.add('sacude');
+          Sonido.arpegio(0.1);
+          if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
+          avisar('Ya se puede abrir 💗');
+          return;
+        }
+        r.textContent = cuentaRegresiva();
+      }, 1000);
+      return;
+    }
+    const hoja = () => abrirHoja({
+      sobre: T.paquete25.sobre, titulo: T.paquete25.titulo,
+      texto: [...T.paquete25.carta, { clase: 'firma', texto: T.paquete25.firma }],
+    });
+    if (estado.p25) { hoja(); return; }
+    estado.p25 = true; guardar(); marcarVisto('p25'); actualizarEtiqueta25();
+    abrirPaquete(p25, hoja);
+  });
+
+  function cuentaRegresiva() {
+    let s = Math.max(0, Math.floor((abre25() - ahora()) / 1000));
+    const d = Math.floor(s / 86400); s %= 86400;
+    const h = Math.floor(s / 3600); s %= 3600;
+    const m = Math.floor(s / 60); s %= 60;
+    const dos = (n) => String(n).padStart(2, '0');
+    return (d ? `${d} ${d === 1 ? 'día' : 'días'} · ` : '') + `${dos(h)}:${dos(m)}:${dos(s)}`;
+  }
+
+  function actualizarEtiqueta25() {
+    if (!T) return;
+    const et = $('#etiqueta25');
+    if (estado.p25) { et.textContent = T.paquete25.etiqueta_abierto; return; }
+    const falta = abre25() - ahora();
+    if (falta <= 0) { et.textContent = T.paquete25.etiqueta_lista; p25.classList.add('nuevo'); return; }
+    const horas = Math.floor(falta / 3600000), min = Math.floor(falta / 60000) % 60;
+    et.textContent = falta < 12 * 3600000 ? `25 · en ${horas} h ${min} min` : T.paquete25.etiqueta;
+  }
+
+  /* ---------------- El brindis ---------------- */
+  $$('.copa').forEach((el) => el.addEventListener('click', () => {
+    if (brindado) { abrirHoja({ sobre: T.brindis.sobre, titulo: T.brindis.titulo, texto: T.brindis.texto }); return; }
+    const faltan = REQUISITOS_BRINDIS.filter((r) => !estado.vistos.includes(r));
+    if (faltan.length) {
+      el.classList.remove('sacude'); void el.offsetWidth;
+      el.animate([{ rotate: '0deg' }, { rotate: '-8deg' }, { rotate: '6deg' }, { rotate: '0deg' }], { duration: 450 });
+      Sonido.toc();
+      avisar(T.aviso_brindis + faltan.map((f) => T.falta[f]).join(', ') + '.');
+      return;
+    }
+    brindado = true;
+    $$('.copa').forEach(yaNoEsNuevo);
+    marcarVisto('brindis');
+    juntarCopas(true);
+  }));
+
+  /* Lleva las dos copas al centro de la mesa, una frente a la otra, y las hace chocar */
+  function juntarCopas(conChoque) {
+    const mesa = $('#mesa').getBoundingClientRect();
+    const vertical = mesa.height > mesa.width;
+    const cx = mesa.left + mesa.width / 2, cy = mesa.top + mesa.height / 2;
+    $$('.copa').forEach((c) => {
+      c.style.transition = conChoque ? '' : 'none';
+      c.style.transform = 'none';
+      const r = c.getBoundingClientRect();
+      const lado = r.width * 0.47 * (c.dataset.quien === 'el' ? 1 : -1);
+      const tx = vertical ? cx : cx + lado;
+      const ty = vertical ? cy - lado : cy;
+      c.classList.add('brindando');
+      void c.offsetWidth;
+      c.style.transform = `translate(${tx - (r.left + r.width / 2)}px, ${ty - (r.top + r.height / 2)}px)`;
+    });
+    if (!conChoque) return;
+    // El «chin» se agenda ya, dentro del toque, para que suene justo cuando se tocan
+    Sonido.chin(1.15);
+    setTimeout(() => {
+      // Se inclinan una hacia la otra al chocar, el vino se mece y salen chispitas donde se tocan
+      $$('.copa').forEach((c) => {
+        const lado = c.dataset.quien === 'el' ? 1 : -1;
+        c.animate([{ scale: '1', rotate: '0deg' }, { scale: '1.12', rotate: `${-7 * lado}deg` }, { scale: '1', rotate: '0deg' }], { duration: 420, easing: 'ease-out' });
+        c.classList.remove('choque'); void c.offsetWidth; c.classList.add('choque');
+      });
+      if (navigator.vibrate) navigator.vibrate([35, 90, 25]);
+      const [x, y, w] = centro($('#mesa'));
+      chispas(x, y, 18, Math.min(w, 600) * 0.16);
+      $('#mesa').classList.add('brindada');
+      setTimeout(() => abrirHoja({ sobre: T.brindis.sobre, titulo: T.brindis.titulo, texto: T.brindis.texto }), 900);
+    }, 1150);
+  }
+
+  /* ---------------- Hoja y avisos ---------------- */
+  let trasHoja = null;        // algo que hacer al cerrar la hoja (la pista de la manivela)
+  let extraHoja = null;       // algo vivo dentro de la hoja (el reproductor): se suelta al cerrarla
+  function soltarExtra() { if (extraHoja && extraHoja.quitar) extraHoja.quitar(); extraHoja = null; }
+  function abrirHoja({ sobre, titulo, texto, extra }) {
+    trasHoja = null;
+    soltarExtra();
+    $('#hojaSobre').textContent = sobre || '';
+    $('#hojaTitulo').textContent = titulo || '';
+    const cont = $('#hojaTexto');
+    cont.replaceChildren();
+    for (const t of texto || []) {
+      const p = document.createElement('p');
+      const item = typeof t === 'string' ? { texto: t } : t;
+      p.textContent = item.texto;
+      if (item.clase) p.className = item.clase;
+      if (item.id) p.id = item.id;
+      if (item.quien) {
+        p.classList.add('cita');
+        const q = document.createElement('span');
+        q.className = 'quien'; q.textContent = item.quien;
+        p.append(q);
+      }
+      if (/\[BORRADOR/.test(item.texto)) p.classList.add('borrador');
+      cont.append(p);
+    }
+    if (extra) { cont.append(extra); extraHoja = extra; }
+    $('#velo').hidden = false;
+    const hoja = $('#hoja');
+    hoja.hidden = false;
+    hoja.scrollTop = 0;
+    $('#hojaCerrar').focus({ preventScroll: true });
+  }
+  function cerrarHoja() {
+    clearInterval(relojHoja); relojHoja = null;
+    soltarExtra();
+    $('#hoja').hidden = true; $('#velo').hidden = true;
+    if (trasHoja) { const f = trasHoja; trasHoja = null; setTimeout(f, 350); }
+  }
+  $('#hojaCerrar').addEventListener('click', cerrarHoja);
+  $('#velo').addEventListener('click', cerrarHoja);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarHoja(); });
+
+  let avisoT = null;
+  function avisar(texto, faltan) {
+    const a = $('#aviso');
+    a.textContent = texto + (faltan ? ` · ${T.velas.faltan.replace('{n}', faltan)}` : '');
+    a.classList.add('visible');
+    clearTimeout(avisoT);
+    avisoT = setTimeout(() => a.classList.remove('visible'), 3200);
+  }
+
+  if (DEV) window.__npn = { get estado() { return estado; }, get T() { return T; }, caja: Caja, cancion: Cancion, get audio() { return Sonido.ctx && Sonido.ctx.state; }, reiniciar() { localStorage.removeItem(LS_ESTADO); location.reload(); } };
+
+  iniciar().catch((e) => { $('#claveMsg').textContent = 'Algo salió mal al poner la mesa.'; console.error(e); });
+})();

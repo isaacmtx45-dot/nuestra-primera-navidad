@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#2a160d">
+<title>Nuestra primera Navidad</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<!-- Pantalla de la clave: el contenido viaja cifrado en datos/h.bin -->
+<section id="entrada" class="entrada">
+  <div class="entrada-tarjeta">
+    <p class="entrada-sobre">24 · diciembre · 2026</p>
+    <h1>Una mesa<br>para dos</h1>
+    <form id="formClave" autocomplete="off">
+      <input id="clave" type="password" inputmode="numeric" placeholder="la clave de siempre" aria-label="Clave">
+      <button type="submit">Sentarme</button>
+    </form>
+    <p id="claveMsg" class="entrada-msg" aria-live="polite"></p>
+  </div>
+</section>
+
+<!-- La escena -->
+<main id="escena" class="escena" hidden>
+  <header class="cabeza">
+    <h2>Nuestra primera Navidad</h2>
+    <p id="pista" class="pista">toca lo que quieras de la mesa</p>
+  </header>
+
+  <div class="marco">
+    <div id="mesa" class="mesa">
+      <!-- Las dos mitades del mantel; el nombre de cada lugar viene cifrado -->
+      <div class="mitad mitad-el"><span class="lugar" id="lugarEl"></span></div>
+      <div class="mitad mitad-ella"><span class="lugar" id="lugarElla"></span></div>
+      <div class="camino"></div>
+      <div class="costura"></div>
+
+      <!-- Cubiertos (adorno) -->
+      <div class="obj cubiertos" style="--x:79;--y:16;--lx:91;--ly:50" aria-hidden="true"></div>
+      <div class="obj cubiertos" style="--x:21;--y:84;--lx:9;--ly:50" aria-hidden="true"></div>
+
+      <!-- Platos con su campana -->
+      <button class="obj plato" data-quien="el" style="--x:50;--y:19;--lx:76;--ly:50" aria-label="Mi plato">
+        <span class="loza"></span><span class="comida"></span><span class="vapor"></span><span class="campana"></span>
+      </button>
+      <button class="obj plato" data-quien="ella" style="--x:50;--y:81;--lx:24;--ly:50" aria-label="Tu plato">
+        <span class="loza"></span><span class="comida"></span><span class="vapor"></span><span class="campana"></span>
+      </button>
+
+      <!-- Tarjetas de puesto: como se tienen guardados -->
+      <div class="obj tarjeta tarjeta-el" style="--x:50;--y:35;--lx:76;--ly:22" aria-hidden="true"><span id="tarjetaEl"></span></div>
+      <div class="obj tarjeta tarjeta-ella" style="--x:50;--y:65;--lx:24;--ly:78" aria-hidden="true"><span id="tarjetaElla"></span></div>
+
+      <!-- Copas -->
+      <button class="obj copa" data-quien="el" style="--x:80;--y:32;--lx:62;--ly:80" aria-label="Mi copa"><span></span></button>
+      <button class="obj copa" data-quien="ella" style="--x:20;--y:68;--lx:38;--ly:20" aria-label="Tu copa"><span></span></button>
+
+      <!-- Paquetes: el del 24 en la noche (costumbre de él), el del 25 en la mañana (costumbre de ella) -->
+      <button class="obj paquete paquete-24" data-p="24" style="--x:20;--y:31;--lx:88;--ly:81" aria-label="Paquete del 24 en la noche">
+        <span class="caja-p"></span><span class="tapa-p"></span><span class="cinta"></span><span class="lazo"></span>
+        <span class="etiqueta">24 · noche</span>
+      </button>
+      <button class="obj paquete paquete-25" data-p="25" style="--x:80;--y:69;--lx:11;--ly:19" aria-label="Paquete del 25 en la mañana">
+        <span class="caja-p"></span><span class="tapa-p"></span><span class="cinta"></span><span class="lazo"></span>
+        <span class="etiqueta" id="etiqueta25">25 · mañana</span>
+      </button>
+
+      <!-- Sobre el camino de mesa: la caja de música, las velas y, en el centro, el sitio del brindis -->
+      <button class="obj musica" style="--x:12;--y:50" aria-label="Caja de música">
+        <span class="musica-base"></span><span class="musica-tapa"></span><span class="manivela"></span>
+      </button>
+      <button class="obj vela" data-i="0" style="--x:30;--y:50" aria-label="Vela de septiembre"><span class="llama"></span></button>
+      <button class="obj vela" data-i="1" style="--x:40;--y:50" aria-label="Vela de octubre"><span class="llama"></span></button>
+      <button class="obj vela" data-i="2" style="--x:60;--y:50" aria-label="Vela de noviembre"><span class="llama"></span></button>
+      <button class="obj vela" data-i="3" style="--x:70;--y:50" aria-label="Vela de diciembre"><span class="llama"></span></button>
+      <button class="obj vela vela-tio" style="--x:87;--y:50" aria-label="Vela pequeña"><span class="llama"></span></button>
+    </div>
+  </div>
+</main>
+
+<!-- Hoja: el texto de cada cosa -->
+<div id="velo" class="velo" hidden></div>
+<article id="hoja" class="hoja" hidden role="dialog" aria-modal="true" aria-labelledby="hojaTitulo">
+  <button id="hojaCerrar" class="hoja-cerrar" aria-label="Cerrar">✕</button>
+  <p id="hojaSobre" class="hoja-sobre"></p>
+  <h3 id="hojaTitulo"></h3>
+  <div id="hojaTexto" class="hoja-texto"></div>
+</article>
+
+<div id="aviso" class="aviso" aria-live="polite"></div>
+
+<script src="pagina.js"></script>
+</body>
+</html>

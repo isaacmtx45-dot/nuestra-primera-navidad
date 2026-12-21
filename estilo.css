@@ -1,0 +1,710 @@
+/* Nuestra primera Navidad — «La cena para dos».
+   Todo dibujado con CSS (sin imágenes ni fuentes externas). La mesa se ve desde arriba:
+   en teléfono (vertical) él arriba y ella abajo; en PC (horizontal) ella a la
+   izquierda y él a la derecha. Cada objeto lleva --x/--y en
+   porcentaje de la mesa vertical; en horizontal la misma posición se gira (izq = 100 - y, arriba = x). */
+
+:root {
+  --vino: #8f1d24;
+  --rojo: #b3262d;
+  --crema: #f6efe3;
+  --papel: #fbf5e8;
+  --tinta: #3a2418;
+  --oro: #c99a3b;
+  --oro-claro: #e8c56d;
+  --pino: #1f5a3d;
+  --nogal: #5b3420;
+  --serif: Georgia, "Noto Serif", "Times New Roman", serif;
+  --script: "Segoe Script", "Brush Script MT", "Dancing Script", cursive;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: var(--serif);
+  color: var(--crema);
+  background:
+    radial-gradient(ellipse at 50% 45%, #6b3a1f 0%, #3d200f 55%, #1e0f07 100%) fixed;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; }
+
+/* ---------------- Entrada (clave) ---------------- */
+.entrada {
+  position: fixed; inset: 0;
+  display: grid; place-items: center;
+  padding: 24px;
+}
+.entrada-tarjeta {
+  width: min(360px, 100%);
+  text-align: center;
+  background: var(--papel);
+  color: var(--tinta);
+  border-radius: 18px;
+  padding: 34px 26px 26px;
+  box-shadow: 0 18px 50px rgba(0,0,0,.45), inset 0 0 0 6px var(--papel), inset 0 0 0 7px rgba(201,154,59,.7);
+}
+.entrada-sobre { margin: 0 0 6px; font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: var(--vino); }
+.entrada h1 { margin: 0 0 22px; font-size: 38px; line-height: 1.05; font-weight: normal; }
+.entrada form { display: flex; flex-direction: column; gap: 10px; }
+.entrada input {
+  font: inherit; font-size: 18px; text-align: center;
+  padding: 12px; border-radius: 10px;
+  border: 1px solid rgba(58,36,24,.25); background: #fff; color: var(--tinta);
+}
+.entrada input:focus { outline: 2px solid var(--oro); outline-offset: 1px; }
+.entrada button {
+  font-size: 17px; padding: 12px; border: 0; border-radius: 10px;
+  background: var(--rojo); color: #fff; cursor: pointer;
+  box-shadow: 0 3px 0 var(--vino);
+}
+.entrada button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--vino); }
+.entrada button[disabled] { opacity: .6; }
+.entrada-msg { min-height: 1.4em; margin: 12px 0 0; font-size: 15px; color: var(--vino); }
+.entrada.sale { animation: desvanecer .6s forwards; }
+@keyframes desvanecer { to { opacity: 0; visibility: hidden; } }
+
+/* ---------------- Escena ---------------- */
+.escena {
+  position: fixed; inset: 0;
+  display: flex; flex-direction: column; align-items: center;
+  padding: max(10px, env(safe-area-inset-top)) 8px max(10px, env(safe-area-inset-bottom));
+}
+.cabeza { text-align: center; flex: none; }
+.cabeza h2 {
+  margin: 2px 0 0; font-weight: normal; font-size: 21px; letter-spacing: .02em;
+  color: #fbe9c8; text-shadow: 0 2px 8px rgba(0,0,0,.5);
+}
+.pista {
+  margin: 2px 0 6px; font-size: 13px; font-style: italic; color: rgba(251,233,200,.75);
+  transition: opacity .6s;
+}
+.pista.oculta { opacity: 0; }
+.marco { flex: 1; width: 100%; display: grid; place-items: center; min-height: 0; }
+
+/* --luz registrada como número: así se puede animar (la luz sube suave al prender cada vela) */
+@property --luz { syntax: '<number>'; inherits: true; initial-value: 0; }
+
+/* La mesa: vertical en teléfono */
+.mesa {
+  --borde: 3.4cqmin;
+  --luz: 0;
+  position: relative;
+  container-type: size;
+  aspect-ratio: 0.56;
+  width: min(96vw, calc((100svh - 86px) * 0.56));
+  border-radius: 3.4cqmin;
+  background:
+    repeating-linear-gradient(90deg, rgba(0,0,0,.08) 0 2px, transparent 2px 9px),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.04) 0 1px, transparent 1px 23px),
+    linear-gradient(180deg, #7a4526, #5b3420 40%, #4a2a19);
+  box-shadow: 0 2.5cqmin 6cqmin rgba(0,0,0,.6), inset 0 0 0 .5cqmin rgba(255,220,170,.12);
+  transition: --luz 1.4s ease;
+}
+/* Luz cálida de las velas encendidas (0 a 1); tiembla un poco, como tiembla la luz de una vela */
+.mesa::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 50%, rgba(255,190,90,.30), rgba(255,150,60,.08) 55%, transparent 75%);
+  opacity: var(--luz);
+  animation: temblor 3.7s ease-in-out infinite;
+  mix-blend-mode: screen;
+  z-index: 30;
+}
+
+.mitad {
+  position: absolute;
+  left: var(--borde); right: var(--borde);
+  height: calc(50% - var(--borde));
+  overflow: hidden;
+}
+/* Su lado (él): lino crema con bordado */
+.mitad-el {
+  top: var(--borde);
+  border-radius: 1.6cqmin 1.6cqmin 0 0;
+  --desde: translateY(-115%);
+  background:
+    repeating-linear-gradient(0deg, rgba(120,90,50,.05) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgba(120,90,50,.05) 0 1px, transparent 1px 4px),
+    #f1e6d1;
+  box-shadow:
+    inset 0 0 0 1.8cqmin #f1e6d1,
+    inset 0 0 0 2.3cqmin var(--rojo),
+    inset 0 0 0 2.8cqmin #f1e6d1,
+    inset 0 0 0 3.2cqmin var(--pino);
+}
+/* Su lado (ella): rojo de cuadritos */
+.mitad-ella {
+  bottom: var(--borde);
+  border-radius: 0 0 1.6cqmin 1.6cqmin;
+  --desde: translateY(115%);
+  background:
+    linear-gradient(90deg, rgba(255,255,255,.16) 50%, transparent 0) 0 0 / 5cqmin 5cqmin,
+    linear-gradient(rgba(255,255,255,.16) 50%, transparent 0) 0 0 / 5cqmin 5cqmin,
+    var(--rojo);
+  box-shadow: inset 0 0 0 1.4cqmin rgba(0,0,0,.08);
+}
+.lugar {
+  position: absolute; left: 50%; translate: -50% 0; width: max-content;
+  text-align: center;
+  font-size: 3.3cqmin; letter-spacing: .28em; text-transform: uppercase;
+}
+.mitad-el .lugar { top: 4.4cqmin; color: var(--vino); }
+.mitad-ella .lugar { bottom: 4cqmin; color: #fff3e6; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+
+/* Camino de mesa: donde se juntan */
+.camino {
+  position: absolute; left: 0; right: 0; top: 50%;
+  height: 15cqmin; translate: 0 -50%;
+  background:
+    linear-gradient(180deg, transparent 0 .9cqmin, var(--oro) .9cqmin 1.3cqmin, transparent 1.3cqmin calc(100% - 1.3cqmin), var(--oro) calc(100% - 1.3cqmin) calc(100% - .9cqmin), transparent calc(100% - .9cqmin)),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, #1a4d34, #235f41 50%, #1a4d34);
+  box-shadow: 0 .8cqmin 1.6cqmin rgba(0,0,0,.35);
+  z-index: 1;
+  --desde-camino: scaleX(0);
+}
+.costura {
+  position: absolute; left: 6%; right: 6%; top: 50%; height: 0;
+  border-top: .5cqmin dashed rgba(232,197,109,.75);
+  z-index: 2;
+  --desde-camino: scaleX(0);
+}
+
+/* ---------------- Objetos ---------------- */
+.obj {
+  position: absolute;
+  left: calc(var(--x) * 1%);
+  top: calc(var(--y) * 1%);
+  translate: -50% -50%;
+  background: none; border: 0; padding: 0; margin: 0;
+  cursor: pointer;
+  z-index: 5;
+  transition: scale .25s, opacity .25s, transform 1.1s cubic-bezier(.5,0,.25,1), filter .25s;
+}
+div.obj { cursor: default; }
+button.obj:focus-visible { outline: .6cqmin solid var(--oro-claro); outline-offset: .8cqmin; border-radius: 1cqmin; }
+button.obj:active { scale: .96; }
+/* Lo que todavía no se ha tocado late suave, para invitar */
+.mesa.servida button.obj.nuevo { animation: invitar 3.2s ease-in-out infinite; animation-delay: var(--retraso, 0s); }
+@keyframes invitar { 0%, 70%, 100% { filter: none; } 82% { filter: drop-shadow(0 0 1.8cqmin rgba(255,220,140,.9)); } }
+
+/* Platos */
+.plato { width: 36cqmin; height: 36cqmin; border-radius: 50%; z-index: 6; }
+.plato span { position: absolute; border-radius: 50%; pointer-events: none; }
+.loza {
+  inset: 0;
+  background: radial-gradient(circle, #fffdf8 0 51%, #e9dfcd 52% 54%, #fffaf1 55% 85%, var(--oro) 86% 87.5%, #fbf5ea 88.5%);
+  box-shadow: 0 1.2cqmin 2.6cqmin rgba(0,0,0,.35);
+}
+.comida { inset: 17%; }
+/* Cada plato con el menú de su casa (D-3, 21-dic). La caja mide ~24cqmin (el fondo del plato): medidas en
+   cqmin para que los bocados tengan el mismo tamaño en teléfono y en PC. La natilla no va: no cabe sin hacerse un borrón.
+   Lo de arriba de la lista se pinta encima. */
+.plato[data-quien="ella"] .comida {
+  background:
+    /* ensalada de fruta: fresa, piña, uva, papaya, banano y mora, sobre su crema */
+    radial-gradient(circle 1.3cqmin at 36% 21%, #d8323a 85%, transparent),
+    radial-gradient(circle 1.2cqmin at 48% 17%, #f2c230 85%, transparent),
+    radial-gradient(circle 1.1cqmin at 58% 25%, #7cb342 85%, transparent),
+    radial-gradient(circle 1.2cqmin at 45% 31%, #f08a2b 85%, transparent),
+    radial-gradient(circle 1.05cqmin at 32% 31%, #f7efcf 85%, transparent),
+    radial-gradient(circle 1cqmin at 56% 35%, #c2185b 85%, transparent),
+    radial-gradient(circle 0.9cqmin at 64% 31%, #f2c230 85%, transparent),
+    radial-gradient(ellipse 6.8cqmin 4.6cqmin at 46% 26%, #fbf3dc 78%, transparent),
+    /* rollitos de pechuga, vistos de punta: la espiral */
+    radial-gradient(circle 3.3cqmin at 72% 55%, #f4e2b8 0 .6cqmin, #b5773c .6cqmin 1.1cqmin, #f4e2b8 1.1cqmin 1.7cqmin, #c4884a 1.7cqmin 2.25cqmin, #f1dcae 2.25cqmin 2.7cqmin, #9c6430 2.7cqmin 3.1cqmin, transparent 3.3cqmin),
+    radial-gradient(circle 3.3cqmin at 62% 77%, #f4e2b8 0 .6cqmin, #b5773c .6cqmin 1.1cqmin, #f4e2b8 1.1cqmin 1.7cqmin, #c4884a 1.7cqmin 2.25cqmin, #f1dcae 2.25cqmin 2.7cqmin, #9c6430 2.7cqmin 3.1cqmin, transparent 3.3cqmin),
+    /* arroz de coco: tostado, grano a grano, con unas pocas pasitas y el borde irregular */
+    radial-gradient(circle .3cqmin at 24% 58%, #4a2412 75%, transparent),
+    radial-gradient(circle .3cqmin at 39% 71%, #4a2412 75%, transparent),
+    radial-gradient(circle .3cqmin at 30% 76%, #4a2412 75%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 24% 46%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 13% 60%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 20% 67%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 29% 66%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 36% 73%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 36% 48%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 43% 67%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 33% 66%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 37% 62%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 47% 74%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 37% 65%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 31% 70%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 34% 47%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 36% 79%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 42% 69%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 22% 74%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 44% 54%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 49% 53%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 26% 70%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 19% 53%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 33% 47%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 30% 67%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 27% 50%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 16% 72%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 22% 46%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 38% 55%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse 3.2cqmin 3.1cqmin at 42% 53%, #c99358 0 40%, #ae7440 80%, transparent),
+    radial-gradient(ellipse 3.5cqmin 3.1cqmin at 27% 76%, #c99358 0 40%, #ae7440 80%, transparent),
+    radial-gradient(ellipse 5.8cqmin 6.2cqmin at 33% 64%, #cf9a5e 0 35%, #b47a42 70%, #98612f 92%, transparent);
+}
+.plato[data-quien="el"] .comida {
+  background:
+    /* buñuelo: la bolita dorada con su brillo */
+    radial-gradient(circle .95cqmin at 67% 61%, rgba(255,244,205,.85) 50%, transparent),
+    radial-gradient(circle 3.1cqmin at 71% 66%, #eeb455 0 35%, #cf862c 70%, #a3621d 92%, transparent),
+    /* ceviche de salchichón: cubitos rosados, cebolla morada y cilantro */
+    radial-gradient(circle 0.7cqmin at 42% 82%, #4c9a3e 85%, transparent),
+    radial-gradient(circle 0.9cqmin at 49% 87%, #c9455a 85%, transparent),
+    radial-gradient(circle 0.9cqmin at 57% 82%, #e07a86 85%, transparent),
+    radial-gradient(circle 0.8cqmin at 52% 76%, #8e3a6e 85%, transparent),
+    radial-gradient(circle 0.85cqmin at 43% 76%, #d65a6c 85%, transparent),
+    radial-gradient(circle 0.55cqmin at 55% 88%, #4c9a3e 85%, transparent),
+    radial-gradient(ellipse 4.6cqmin 3cqmin at 50% 82%, rgba(255,235,225,.6) 70%, transparent),
+    /* dip */
+    radial-gradient(circle 2cqmin at 85% 42%, #f6efd9 0 55%, #e2d3ac 60% 72%, #fffaf0 76% 90%, transparent),
+    /* alitas a la BBQ: cabeza gruesa y punta delgada, con el brillo de la salsa */
+    radial-gradient(ellipse .9cqmin .5cqmin at 27% 21%, rgba(255,215,180,.7) 55%, transparent),
+    radial-gradient(ellipse 2.4cqmin 1.9cqmin at 30% 24%, #9e4721 0 35%, #6e2c14 72%, #4d1d0d 92%, transparent),
+    radial-gradient(ellipse 2.6cqmin 1.1cqmin at 44% 27%, #8a3a19 0 40%, #632712 78%, #461a0b 92%, transparent),
+    radial-gradient(ellipse .9cqmin .5cqmin at 67% 22%, rgba(255,215,180,.7) 55%, transparent),
+    radial-gradient(ellipse 2.4cqmin 1.9cqmin at 70% 25%, #9e4721 0 35%, #6e2c14 72%, #4d1d0d 92%, transparent),
+    radial-gradient(ellipse 2.6cqmin 1.1cqmin at 56% 23%, #8a3a19 0 40%, #632712 78%, #461a0b 92%, transparent),
+    radial-gradient(ellipse .9cqmin .5cqmin at 49% 41%, rgba(255,215,180,.7) 55%, transparent),
+    radial-gradient(ellipse 2.4cqmin 1.9cqmin at 52% 44%, #9e4721 0 35%, #6e2c14 72%, #4d1d0d 92%, transparent),
+    radial-gradient(ellipse 2.6cqmin 1.1cqmin at 64% 46%, #8a3a19 0 40%, #632712 78%, #461a0b 92%, transparent),
+    /* arroz de coco: tostado, grano a grano, con unas pocas pasitas y el borde irregular */
+    radial-gradient(circle .3cqmin at 20% 58%, #4a2412 75%, transparent),
+    radial-gradient(circle .3cqmin at 35% 71%, #4a2412 75%, transparent),
+    radial-gradient(circle .3cqmin at 26% 76%, #4a2412 75%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 36% 62%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 29% 49%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 28% 77%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 30% 63%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 35% 58%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 22% 74%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 30% 49%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 28% 49%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 19% 57%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 13% 69%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 20% 57%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 29% 49%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 30% 64%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 48% 66%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 18% 54%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 14% 59%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 24% 81%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 32% 59%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 41% 65%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse .45cqmin .26cqmin at 28% 46%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 22% 72%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 20% 55%, rgba(255,240,208,.85) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 36% 64%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 33% 48%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .5cqmin .22cqmin at 16% 80%, rgba(240,212,160,.9) 60%, transparent),
+    radial-gradient(ellipse .22cqmin .5cqmin at 12% 68%, rgba(255,248,228,.75) 60%, transparent),
+    radial-gradient(ellipse 3.0cqmin 3.0cqmin at 38% 53%, #c99358 0 40%, #ae7440 80%, transparent),
+    radial-gradient(ellipse 3.3cqmin 3.0cqmin at 23% 76%, #c99358 0 40%, #ae7440 80%, transparent),
+    radial-gradient(ellipse 5.5cqmin 6.0cqmin at 29% 64%, #cf9a5e 0 35%, #b47a42 70%, #98612f 92%, transparent);
+}
+.vapor { inset: 20%; opacity: 0; }
+.plato.destapado .vapor { opacity: 1; }
+.vapor::before, .vapor::after {
+  content: ""; position: absolute; width: 40%; height: 40%; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,255,255,.55), transparent 70%);
+  filter: blur(1cqmin);
+  animation: vapor 3.4s ease-in-out infinite;
+}
+.vapor::before { left: 15%; top: 20%; }
+.vapor::after { left: 48%; top: 35%; animation-delay: 1.7s; }
+@keyframes vapor { 0% { opacity: 0; transform: translate(0,0) scale(.6); } 40% { opacity: .9; } 100% { opacity: 0; transform: translate(10%,-70%) scale(1.3); } }
+.campana {
+  inset: 7%;
+  background:
+    radial-gradient(circle at 36% 32%, rgba(255,255,255,.95) 0 3%, rgba(255,255,255,.35) 9%, transparent 20%),
+    radial-gradient(circle at 50% 50%, #eceef2 0 28%, #cfd2d9 50%, #9da1ab 78%, #747883 100%);
+  box-shadow: 0 1.8cqmin 2.8cqmin rgba(0,0,0,.45), inset 0 0 0 .4cqmin rgba(255,255,255,.4);
+  transition: transform 1s cubic-bezier(.4,0,.2,1), opacity .9s .1s;
+}
+.campana::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 16%; height: 16%; translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 35%, #fff3c8, var(--oro) 55%, #8a6420);
+  box-shadow: 0 .5cqmin .8cqmin rgba(0,0,0,.4);
+}
+.plato.destapado .campana { transform: translate(-6%, -70%) scale(1.18); opacity: 0; }
+
+/* Cubiertos (adorno) */
+.cubiertos { width: 8cqmin; height: 27cqmin; z-index: 4; pointer-events: none; }
+.cubiertos::before, .cubiertos::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 2.2cqmin; border-radius: 1.2cqmin;
+  background: linear-gradient(90deg, #8e939c, #eef0f3 45%, #a8adb6);
+  box-shadow: .4cqmin .8cqmin 1cqmin rgba(0,0,0,.3);
+}
+.cubiertos::before { left: .6cqmin; border-radius: .6cqmin .6cqmin 1.2cqmin 1.2cqmin; }
+.cubiertos::after { right: .6cqmin; width: 2.6cqmin; border-radius: 1.4cqmin 1.4cqmin 1.2cqmin 1.2cqmin; }
+
+/* Tarjetas de puesto */
+.tarjeta {
+  width: 30cqmin; height: 10cqmin; z-index: 7;
+  display: grid; place-items: center;
+  background: linear-gradient(180deg, #fffdf6, #f3ead6);
+  color: var(--tinta);
+  border-radius: .8cqmin;
+  box-shadow: 0 .8cqmin 1.4cqmin rgba(0,0,0,.3), inset 0 0 0 .5cqmin #fffdf6, inset 0 0 0 .7cqmin var(--oro);
+  font-family: var(--script); font-size: 5.2cqmin; white-space: nowrap;
+  pointer-events: none;
+}
+.tarjeta-el { rotate: -3deg; }
+.tarjeta-ella { rotate: 2deg; }
+
+/* Copas (vistas desde arriba, con vino tinto: D-3, 21-dic). Rubí y brillante, no marrón: las oscuras parecían tazas de café */
+.copa { width: 14cqmin; height: 14cqmin; border-radius: 50%; z-index: 9;
+  background:
+    radial-gradient(circle at 34% 30%, rgba(255,255,255,.95) 0 3%, transparent 9%),
+    radial-gradient(circle, #3d0612 0 26%, #5e0b1e 40%, #8c1830 49%, #b0294a 51.5%, rgba(255,255,255,.9) 53.5% 55.5%, rgba(205,228,255,.28) 57% 95%, rgba(255,255,255,.75) 97%);
+  box-shadow: 1cqmin 1.6cqmin 2cqmin rgba(0,0,0,.3);
+}
+/* El pie de la copa, que se ve a través del vidrio */
+.copa::before {
+  content: ""; position: absolute; inset: -14%; border-radius: 50%; z-index: -1;
+  background: radial-gradient(circle, transparent 0 60%, rgba(220,235,255,.22) 62% 92%, rgba(255,255,255,.45) 94% 96%, transparent 97%);
+  translate: 9% 11%;
+}
+/* El vino: un reflejo que se mece despacio sobre la superficie */
+.copa span { position: absolute; inset: 22%; border-radius: 50%; pointer-events: none; }
+.copa span::before {
+  content: ""; position: absolute; left: 18%; top: 22%; width: 46%; height: 26%; border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(255,190,205,.45), transparent 70%);
+  animation: mecer 5s ease-in-out infinite alternate;
+}
+@keyframes mecer { to { translate: 14% 22%; rotate: 24deg; } }
+.copa.brindando { z-index: 25; }
+/* Al chocar, el vino se mece */
+.copa.choque span { animation: chapoteo .7s ease-out; }
+@keyframes chapoteo { 20% { translate: 6% -4%; rotate: 9deg; } 45% { translate: -5% 3%; rotate: -7deg; } 70% { translate: 2% -1%; rotate: 3deg; } }
+
+/* Paquetes */
+.paquete { width: 21cqmin; height: 21cqmin; z-index: 8; }
+.paquete > span { position: absolute; pointer-events: none; }
+.caja-p { inset: 0; border-radius: 1cqmin; box-shadow: 0 1.4cqmin 2.2cqmin rgba(0,0,0,.4); }
+.tapa-p { inset: -4%; border-radius: 1.2cqmin; transition: transform .9s cubic-bezier(.4,0,.2,1), opacity .7s .2s; box-shadow: 0 .6cqmin 1cqmin rgba(0,0,0,.25); }
+.paquete-24 .caja-p, .paquete-24 .tapa-p {
+  background:
+    radial-gradient(circle, var(--oro-claro) 0 .55cqmin, transparent .7cqmin) 0 0 / 4cqmin 4cqmin,
+    radial-gradient(circle, rgba(255,255,255,.5) 0 .35cqmin, transparent .5cqmin) 2cqmin 2cqmin / 4cqmin 4cqmin,
+    var(--pino);
+}
+.paquete-25 .caja-p, .paquete-25 .tapa-p {
+  background:
+    repeating-linear-gradient(45deg, rgba(255,255,255,.22) 0 1.2cqmin, transparent 1.2cqmin 3.4cqmin),
+    #c9467a;
+}
+/* Cinta en cruz (dos tiras: .lazo::before la vertical, .cinta la horizontal) y moño */
+.lazo { inset: -4%; transition: transform .7s cubic-bezier(.5,-0.3,.6,1), opacity .5s .2s; }
+.lazo::before {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent 43%, var(--cinta) 43% 57%, transparent 57%);
+}
+.cinta {
+  inset: -4%;
+  background: linear-gradient(0deg, transparent 43%, var(--cinta) 43% 57%, transparent 57%);
+  transition: opacity .5s .2s;
+}
+.paquete.abierto .cinta { opacity: 0; }
+/* Desatar: el moño se afloja y se va, y cada tira se desliza a su lado */
+.paquete.desatando .lazo::after { animation: aflojar .6s cubic-bezier(.5,-0.4,.7,1) forwards; }
+.paquete.desatando .lazo::before { animation: tira-v .6s ease-in forwards; }
+.paquete.desatando .cinta { animation: tira-h .6s ease-in forwards; }
+@keyframes aflojar { 35% { scale: 1.18; rotate: -8deg; } 100% { scale: .2; rotate: 40deg; opacity: 0; } }
+@keyframes tira-v { to { translate: 0 70%; opacity: 0; } }
+@keyframes tira-h { to { translate: 70% 0; opacity: 0; } }
+.lazo::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 62%; height: 36%; translate: -50% -50%;
+  background:
+    radial-gradient(circle at 50% 50%, var(--cinta-osc) 0 14%, transparent 15%),
+    radial-gradient(ellipse at 24% 50%, var(--cinta) 0 30%, var(--cinta-osc) 31% 36%, transparent 37%),
+    radial-gradient(ellipse at 76% 50%, var(--cinta) 0 30%, var(--cinta-osc) 31% 36%, transparent 37%);
+  filter: drop-shadow(0 .4cqmin .5cqmin rgba(0,0,0,.35));
+}
+.paquete-24 { --cinta: #c3313a; --cinta-osc: #8f1d24; }
+.paquete-25 { --cinta: #fff4e2; --cinta-osc: #d8c19a; }
+.etiqueta {
+  right: -12%; bottom: -14%;
+  background: var(--papel); color: var(--tinta);
+  font-size: 2.9cqmin; line-height: 1.15; white-space: nowrap;
+  padding: .6cqmin 1.4cqmin; border-radius: .6cqmin;
+  rotate: 7deg;
+  box-shadow: 0 .5cqmin .9cqmin rgba(0,0,0,.35);
+  z-index: 3;
+}
+.paquete-24 .etiqueta { right: auto; left: -12%; rotate: -7deg; }
+/* Abierto: se va el lazo, se levanta la tapa, se ve el papel de seda */
+.paquete.abierto .lazo { transform: scale(.3) rotate(25deg); opacity: 0; }
+.paquete.abierto .tapa-p { transform: translate(-28%, -62%) rotate(-16deg); opacity: 0; }
+/* Recién abierto: la tapa sube hacia uno antes de irse, y el papel de seda se esponja */
+.paquete.recien .tapa-p { animation: levantar .9s cubic-bezier(.4,0,.2,1); }
+@keyframes levantar { 0% { transform: none; opacity: 1; } 35% { transform: scale(1.14) translateY(-6%); opacity: 1; box-shadow: 0 3cqmin 4cqmin rgba(0,0,0,.35); } 100% { transform: translate(-28%, -62%) rotate(-16deg); opacity: 0; } }
+.paquete.recien .caja-p { animation: seda .8s .25s cubic-bezier(.3,1.6,.5,1) backwards; }
+@keyframes seda { from { scale: .9; filter: brightness(.85); } }
+.paquete.abierto .caja-p {
+  background:
+    radial-gradient(ellipse at 30% 30%, rgba(255,255,255,.95) 0 25%, transparent 26%),
+    radial-gradient(ellipse at 68% 64%, rgba(255,255,255,.85) 0 28%, transparent 29%),
+    radial-gradient(ellipse at 66% 26%, rgba(255,240,245,.9) 0 18%, transparent 19%),
+    linear-gradient(135deg, #f4e9ec, #e7d6db);
+  box-shadow: 0 1.4cqmin 2.2cqmin rgba(0,0,0,.4), inset 0 0 0 1.2cqmin var(--borde-caja, #1f5a3d);
+}
+.paquete-25.abierto .caja-p { --borde-caja: #c9467a; }
+.paquete.sacude { animation: sacude .55s; }
+@keyframes sacude { 20% { rotate: -5deg; } 40% { rotate: 4deg; } 60% { rotate: -3deg; } 80% { rotate: 2deg; } }
+
+@keyframes temblor {
+  0%, 100% { opacity: var(--luz); }
+  11% { opacity: calc(var(--luz) * .9); }
+  24% { opacity: calc(var(--luz) * .97); }
+  39% { opacity: calc(var(--luz) * .84); }
+  52% { opacity: var(--luz); }
+  67% { opacity: calc(var(--luz) * .92); }
+  83% { opacity: calc(var(--luz) * .97); }
+}
+
+/* Caja de música: se toca para abrir/cerrar; con el dedo encima se gira la manivela */
+.musica { width: 19cqmin; height: 12cqmin; z-index: 8; perspective: 60cqmin; touch-action: none; }
+.musica > span { position: absolute; pointer-events: none; }
+.musica-base {
+  inset: 0; border-radius: 1cqmin;
+  background:
+    linear-gradient(90deg, rgba(0,0,0,.18), transparent 12%, transparent 88%, rgba(0,0,0,.18)),
+    repeating-linear-gradient(0deg, rgba(0,0,0,.07) 0 1px, transparent 1px 5px),
+    linear-gradient(180deg, #8a5532, #6b3d22);
+  box-shadow: 0 1.4cqmin 2.2cqmin rgba(0,0,0,.45);
+}
+/* Por dentro: terciopelo y el cilindro de bronce */
+.musica-base::after {
+  content: ""; position: absolute; inset: 1.2cqmin; border-radius: .6cqmin;
+  background:
+    linear-gradient(180deg, transparent 38%, #e0b85a 38% 44%, #b38a3a 44% 56%, #e0b85a 56% 62%, transparent 62%),
+    radial-gradient(ellipse at 50% 50%, #9b2030, #5e1019);
+  opacity: 0; transition: opacity .4s .3s;
+}
+.musica.abierta .musica-base::after { opacity: 1; }
+.musica-tapa {
+  inset: 0; border-radius: 1cqmin;
+  transform-origin: 50% 0;
+  background:
+    radial-gradient(circle at 44% 50%, #3f7d3a 0 9%, transparent 10%),
+    radial-gradient(circle at 56% 50%, #3f7d3a 0 9%, transparent 10%),
+    radial-gradient(circle at 50% 62%, #c3313a 0 5%, transparent 6%),
+    radial-gradient(circle at 46% 66%, #c3313a 0 4%, transparent 5%),
+    linear-gradient(180deg, transparent 22%, rgba(201,154,59,.0) 22%),
+    linear-gradient(180deg, #9a6038, #76452a);
+  box-shadow: inset 0 0 0 1cqmin #7e4a2b, inset 0 0 0 1.3cqmin var(--oro), 0 .6cqmin 1cqmin rgba(0,0,0,.3);
+  transition: transform .9s cubic-bezier(.4,0,.2,1);
+}
+.musica.abierta .musica-tapa { transform: rotateX(-78deg); }
+.manivela {
+  right: -4.4cqmin; top: 50%; width: 5cqmin; height: 5cqmin; translate: 0 -50%;
+  border-radius: 50%;
+}
+.manivela::before { /* eje */
+  content: ""; position: absolute; left: 0; top: 50%; width: 55%; height: 1cqmin; translate: 0 -50%;
+  background: linear-gradient(180deg, #f0d48a, #a37b2c); border-radius: .5cqmin;
+}
+.manivela::after { /* brazo y perilla */
+  content: ""; position: absolute; left: 45%; top: 50%; width: 1cqmin; height: 4.4cqmin; translate: -50% -100%;
+  background: linear-gradient(90deg, #f0d48a, #a37b2c); border-radius: .5cqmin;
+  box-shadow: 0 -.3cqmin 0 .5cqmin #6b3d22;
+}
+/* Chispitas doradas (paquetes y brindis) */
+.chispa {
+  position: absolute; z-index: 40; pointer-events: none;
+  width: 1.3cqmin; height: 1.3cqmin; border-radius: 50%;
+  background: radial-gradient(circle, #fff7d6, #f2c14e 55%, rgba(242,193,78,0) 72%);
+}
+/* Después del brindis queda una luz cálida en el centro de la mesa */
+.mesa::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 4;
+  background: radial-gradient(circle at 50% 50%, rgba(255,214,140,.55), rgba(255,180,90,.12) 30%, transparent 55%);
+  mix-blend-mode: screen; opacity: 0;
+}
+.mesa.brindada::before { animation: brillo 2.6s ease-out forwards; }
+@keyframes brillo { 25% { opacity: 1; } 100% { opacity: .45; } }
+/* la manivela la gira pagina.js, al ritmo de la música */
+.nota-flota {
+  left: 50%; top: 10%; z-index: 2;
+  font-size: 5cqmin; line-height: 1; color: #f2c14e;
+  /* borde café: que se lea igual sobre el lino crema que sobre el camino verde */
+  text-shadow: 0 0 .25cqmin #5b3420, 0 0 .25cqmin #5b3420, 0 0 1.4cqmin rgba(255,200,90,.8);
+}
+
+/* Velas */
+.vela { width: 6.6cqmin; height: 6.6cqmin; border-radius: 50%; z-index: 10;
+  background: radial-gradient(circle, #3b2a20 0 8%, #fff8ea 10% 55%, #eadfca 72%, #d6c7ab 100%);
+  box-shadow: 0 0 0 1cqmin #b8913a, 0 0 0 1.25cqmin #8a6420, .6cqmin 1.2cqmin 1.4cqmin 1.6cqmin rgba(0,0,0,.35);
+}
+.vela-tio { width: 4.8cqmin; height: 4.8cqmin;
+  box-shadow: 0 0 0 .8cqmin #b7b9bf, 0 0 0 1cqmin #7d8088, .5cqmin 1cqmin 1.2cqmin 1.2cqmin rgba(0,0,0,.35);
+}
+.llama { position: absolute; left: 50%; top: 50%; pointer-events: none; opacity: 0; transition: opacity .8s; }
+.llama::before { /* resplandor */
+  content: ""; position: absolute; width: 34cqmin; height: 34cqmin; left: -17cqmin; top: -17cqmin; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,214,130,.55), rgba(255,170,70,.18) 35%, transparent 68%);
+  mix-blend-mode: screen;
+  animation: titilar var(--d2, 2.2s) ease-in-out var(--fase, 0s) infinite alternate;
+}
+.llama::after { /* la llama, vista casi desde arriba */
+  content: ""; position: absolute; width: 3.4cqmin; height: 5.2cqmin; left: -1.7cqmin; top: -4.6cqmin;
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  background: radial-gradient(ellipse at 50% 72%, #fff 0 18%, #ffe9a6 30%, #ffb43c 58%, rgba(255,120,30,.0) 75%);
+  transform-origin: 50% 90%;
+  animation: llamita var(--d1, 1.3s) ease-in-out var(--fase, 0s) infinite alternate;
+}
+.vela-tio .llama::before { width: 24cqmin; height: 24cqmin; left: -12cqmin; top: -12cqmin; }
+.vela-tio .llama::after { width: 2.6cqmin; height: 4cqmin; left: -1.3cqmin; top: -3.6cqmin; }
+/* La del tío: llama más blanca y más quieta (sus tiempos, más largos, los pone pagina.js) */
+.vela-tio .llama::after { background: radial-gradient(ellipse at 50% 72%, #fff 0 24%, #fff4d6 38%, #ffc56a 62%, rgba(255,140,40,0) 76%); }
+.vela.encendida .llama { opacity: 1; }
+/* Titileo irregular: pasos desiguales, y cada vela con su duración y su fase */
+@keyframes titilar {
+  0% { opacity: .82; transform: scale(.96); }
+  23% { opacity: .95; transform: scale(1.02); }
+  41% { opacity: .76; transform: scale(.94); }
+  63% { opacity: 1; transform: scale(1.05); }
+  80% { opacity: .87; transform: scale(.98); }
+  100% { opacity: .97; transform: scale(1.03); }
+}
+@keyframes llamita {
+  0% { transform: rotate(-4deg) scaleY(.94); }
+  18% { transform: rotate(2deg) scaleY(1.04); }
+  37% { transform: rotate(-1deg) scaleY(.97); }
+  55% { transform: rotate(5deg) scaleY(1.09); }
+  74% { transform: rotate(-2deg) scaleY(.95); }
+  100% { transform: rotate(3deg) scaleY(1.05); }
+}
+.vela-tio .llama::after { animation-name: llamita-calma; }
+@keyframes llamita-calma {
+  0% { transform: rotate(-1.5deg) scaleY(.97); }
+  50% { transform: rotate(1deg) scaleY(1.03); }
+  100% { transform: rotate(-.5deg) scaleY(1); }
+}
+/* Al prenderla: destello y la llama que crece (con «scale», aparte del titileo que usa «transform») */
+.vela.prendiendo .llama { transition: none; }
+.vela.prendiendo .llama::before { animation: destello 1s ease-out backwards, titilar var(--d2, 2.2s) ease-in-out infinite alternate; }
+.vela.prendiendo .llama::after { animation: crecer .9s cubic-bezier(.3,1.7,.5,1) backwards, llamita var(--d1, 1.3s) ease-in-out infinite alternate; }
+.vela-tio.prendiendo .llama::before { animation: destello 2.4s ease-out backwards, titilar var(--d2, 4s) ease-in-out infinite alternate; }
+.vela-tio.prendiendo .llama::after { animation: crecer 2.2s cubic-bezier(.25,1,.4,1) backwards, llamita-calma var(--d1, 2.5s) ease-in-out infinite alternate; }
+@keyframes destello { 0% { scale: .15; } 30% { scale: 1.35; } 100% { scale: 1; } }
+@keyframes crecer { 0% { scale: .05; } 25% { scale: .3 .5; } }
+
+/* ---------------- Entrada de la mesa ---------------- */
+.mesa.intro .mitad { animation: llegar 1.1s cubic-bezier(.2,.7,.2,1) backwards; }
+.mesa.intro .mitad-ella { animation-delay: .15s; }
+.mesa.intro .camino, .mesa.intro .costura { animation: extender .8s 1.05s cubic-bezier(.3,.7,.3,1) backwards; }
+.mesa.intro .costura { animation-delay: 1.5s; }
+@keyframes llegar { from { transform: var(--desde); } }
+@keyframes extender { from { transform: var(--desde-camino); } }
+.mesa.intro .obj { animation: servir .55s cubic-bezier(.3,1.4,.5,1) backwards; animation-delay: calc(1.6s + var(--orden, 0) * 90ms); }
+@keyframes servir { from { opacity: 0; scale: .6; } }
+
+/* ---------------- Hoja de texto ---------------- */
+.velo { position: fixed; inset: 0; background: rgba(25,10,4,.5); z-index: 50; animation: aparecer .3s; }
+.hoja {
+  position: fixed; z-index: 51;
+  left: 50%; bottom: 0; translate: -50% 0;
+  width: min(560px, 100%);
+  max-height: 80svh; overflow-y: auto;
+  padding: 26px 24px max(26px, env(safe-area-inset-bottom));
+  background:
+    repeating-linear-gradient(180deg, transparent 0 31px, rgba(160,120,70,.09) 31px 32px),
+    var(--papel);
+  color: var(--tinta);
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -10px 40px rgba(0,0,0,.45);
+  animation: subir .45s cubic-bezier(.2,.8,.2,1);
+}
+@keyframes subir { from { transform: translateY(100%); } }
+@keyframes aparecer { from { opacity: 0; } }
+.hoja-cerrar {
+  position: sticky; top: 0; float: right; margin: -10px -8px 0 0;
+  width: 38px; height: 38px; border-radius: 50%; border: 0; cursor: pointer;
+  background: rgba(58,36,24,.08); color: var(--tinta); font-size: 16px;
+}
+.hoja-sobre { margin: 0 0 4px; font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--vino); }
+.hoja h3 { margin: 0 0 14px; font-size: 26px; font-weight: normal; line-height: 1.15; }
+.hoja-texto p { margin: 0 0 14px; font-size: 18px; line-height: 1.6; }
+.hoja-texto .cita { font-style: italic; }
+.hoja-texto .quien { display: block; margin-top: 2px; font-size: 13px; font-style: normal; color: #8a6a55; letter-spacing: .04em; }
+.hoja-texto .firma { text-align: right; font-family: var(--script); font-size: 26px; color: var(--vino); }
+.hoja-texto .reloj { font-size: 34px; text-align: center; letter-spacing: .04em; color: var(--vino); font-variant-numeric: tabular-nums; }
+.hoja-texto .borrador { background: rgba(255,214,90,.35); border-radius: 4px; padding: 0 3px; }
+
+/* El reproductor de su canción (paquete del 24) */
+.reproductor {
+  display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 14px;
+  margin: 4px 0 8px; padding: 12px 14px;
+  border-radius: 14px; background: rgba(143,29,36,.07); box-shadow: inset 0 0 0 1px rgba(143,29,36,.18);
+}
+.repro-boton {
+  grid-row: span 2;
+  width: 54px; height: 54px; border-radius: 50%; border: 0; cursor: pointer;
+  background: var(--vino); color: var(--papel); font-size: 20px; line-height: 1;
+  box-shadow: 0 3px 10px rgba(143,29,36,.35);
+}
+.repro-boton:focus-visible { outline: 2px solid var(--oro); outline-offset: 3px; }
+.reproductor[data-estado="sonando"] .repro-boton { animation: latido 2.4s ease-in-out infinite; }
+.reproductor[data-estado="cargando"] .repro-boton { opacity: .6; }
+@keyframes latido { 50% { transform: scale(1.06); box-shadow: 0 3px 16px rgba(143,29,36,.5); } }
+.hoja-texto .repro-nombre { margin: 0; font-size: 17px; line-height: 1.3; }
+.hoja-texto .repro-estado { margin: 2px 0 0; font-size: 13px; line-height: 1.35; color: #8a6a55; font-variant-numeric: tabular-nums; }
+.paquete-24.sonando .caja-p { animation: sonando-p 2.4s ease-in-out infinite; }
+@keyframes sonando-p { 50% { box-shadow: 0 1.4cqmin 2.2cqmin rgba(0,0,0,.4), 0 0 3cqmin 1cqmin rgba(242,193,78,.55); } }
+@media (prefers-reduced-motion: reduce) { .reproductor[data-estado="sonando"] .repro-boton, .paquete-24.sonando .caja-p { animation: none; } }
+
+/* Aviso corto */
+.aviso {
+  position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); translate: -50% 0; z-index: 60;
+  max-width: min(92vw, 420px);
+  padding: 10px 16px; border-radius: 999px;
+  background: rgba(251,245,232,.96); color: var(--tinta);
+  font-size: 15px; text-align: center;
+  box-shadow: 0 6px 22px rgba(0,0,0,.4);
+  opacity: 0; transform: translateY(12px); transition: opacity .35s, transform .35s;
+  pointer-events: none;
+}
+.aviso.visible { opacity: 1; transform: none; }
+
+/* ---------------- Horizontal (PC): ella a la izquierda, él a la derecha ---------------- */
+@media (min-aspect-ratio: 1/1) {
+  .mesa {
+    aspect-ratio: 1.78;
+    width: min(96vw, calc((100svh - 86px) * 1.78), 1300px);
+  }
+  .mitad { left: auto; right: auto; top: var(--borde); bottom: var(--borde); height: auto; width: calc(50% - var(--borde)); }
+  .mitad-el { left: auto; right: var(--borde); border-radius: 0 1.6cqmin 1.6cqmin 0; --desde: translateX(115%); }
+  .mitad-ella { left: var(--borde); border-radius: 1.6cqmin 0 0 1.6cqmin; --desde: translateX(-115%); }
+  .mitad-el .lugar, .mitad-ella .lugar { top: 4.4cqmin; bottom: auto; }
+  .camino { left: 50%; right: auto; top: 0; bottom: 0; width: 15cqmin; height: auto; translate: -50% 0;
+    background:
+      linear-gradient(90deg, transparent 0 .9cqmin, var(--oro) .9cqmin 1.3cqmin, transparent 1.3cqmin calc(100% - 1.3cqmin), var(--oro) calc(100% - 1.3cqmin) calc(100% - .9cqmin), transparent calc(100% - .9cqmin)),
+      repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px),
+      linear-gradient(90deg, #1a4d34, #235f41 50%, #1a4d34);
+    --desde-camino: scaleY(0);
+  }
+  .costura { left: 50%; right: auto; top: 6%; bottom: 6%; width: 0; height: auto; border-top: 0; border-left: .5cqmin dashed rgba(232,197,109,.75); --desde-camino: scaleY(0); }
+  .obj { left: calc(var(--lx, calc(100 - var(--y))) * 1%); top: calc(var(--ly, var(--x)) * 1%); }
+  .hoja { top: 50%; bottom: auto; translate: -50% -50%; border-radius: 18px; max-height: 86svh; }
+  @keyframes subir { from { transform: translateY(40px); opacity: 0; } }
+}
+@media (min-aspect-ratio: 1/1) and (min-width: 900px) {
+  .cabeza h2 { font-size: 26px; }
+  .pista { font-size: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mesa.intro .mitad, .mesa.intro .camino, .mesa.intro .costura, .mesa.intro .obj { animation-duration: .01s; animation-delay: 0s; }
+  .llama::before, .llama::after, .mesa::after { animation: none !important; }
+}

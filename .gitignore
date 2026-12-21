@@ -1,0 +1,11 @@
+# Lista blanca: solo sube la página y los textos CIFRADOS.
+# Nunca suben: privado/ (textos sin cifrar), material/, herramientas/, CLAUDE.md, docs/.
+/*
+!/.gitignore
+!/index.html
+!/estilo.css
+!/pagina.js
+!/datos/
+/datos/*
+!/datos/h.bin
+!/datos/c.bin
