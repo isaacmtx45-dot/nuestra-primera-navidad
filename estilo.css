@@ -63,6 +63,27 @@ button { font: inherit; color: inherit; }
 }
 .entrada button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--vino); }
 .entrada button[disabled] { opacity: .6; }
+/* La barra del comienzo: un bastón de caramelo que se va llenando */
+.carga { margin: 4px 0 8px; }
+.carga[hidden] { display: none; }
+.carga-frase { margin: 0 0 14px; min-height: 2.6em; font-size: 17px; font-style: italic; color: var(--tinta); transition: opacity .2s; }
+.carga-frase.cambia { opacity: 0; }
+.carga-barra {
+  height: 14px; border-radius: 8px; overflow: hidden;
+  background: #eadfca; box-shadow: inset 0 1px 3px rgba(58,36,24,.3), 0 0 0 1px rgba(201,154,59,.55);
+}
+.carga-barra span {
+  display: block; height: 100%; width: 0; border-radius: 8px;
+  background: repeating-linear-gradient(-45deg, var(--rojo) 0 9px, #fffaf0 9px 18px);
+  background-size: 25.5px 100%;
+  box-shadow: inset 0 -2px 3px rgba(0,0,0,.15), inset 0 2px 2px rgba(255,255,255,.5);
+  animation: baston 1s linear infinite;
+  transition: width .25s ease-out;
+}
+@keyframes baston { to { background-position: 25.5px 0; } }
+.entrada form[hidden] { display: none; }
+.entrada form.llega { animation: llegar .5s ease-out; }
+@keyframes llegar { from { opacity: 0; transform: translateY(6px); } }
 .entrada-msg { min-height: 1.4em; margin: 12px 0 0; font-size: 15px; color: var(--vino); }
 .entrada.sale { animation: desvanecer .6s forwards; }
 @keyframes desvanecer { to { opacity: 0; visibility: hidden; } }

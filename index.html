@@ -15,7 +15,12 @@
   <div class="entrada-tarjeta">
     <p class="entrada-sobre">24 · diciembre · 2026</p>
     <h1>Una mesa<br>para dos</h1>
-    <form id="formClave" autocomplete="off">
+    <!-- Primero se trae todo (textos y canción, cifrados) con frases de la cena; después sale la clave -->
+    <div id="carga" class="carga" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <p id="cargaFrase" class="carga-frase">Planchando el mantel…</p>
+      <div class="carga-barra"><span id="cargaBarra"></span></div>
+    </div>
+    <form id="formClave" autocomplete="off" hidden>
       <input id="clave" type="password" inputmode="numeric" placeholder="la clave de siempre" aria-label="Clave">
       <button type="submit">Sentarme</button>
     </form>

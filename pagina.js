@@ -44,14 +44,15 @@
     const r = await fetch(url, opciones);
     if (!r.ok) throw new Error('red');
     const total = +r.headers.get('Content-Length') || 0;
-    if (!alProgreso || !total || !r.body) return new Uint8Array(await r.arrayBuffer());
+    if (!alProgreso || !r.body) return new Uint8Array(await r.arrayBuffer());
+    if (!total) { const b = new Uint8Array(await r.arrayBuffer()); alProgreso(1, b.length, b.length); return b; }
     const lector = r.body.getReader(), trozos = [];
     let llevo = 0;
     for (;;) {
       const { done, value } = await lector.read();
       if (done) break;
       trozos.push(value); llevo += value.length;
-      alProgreso(Math.min(1, llevo / total));
+      alProgreso(Math.min(1, llevo / total), llevo, total);
     }
     const buf = new Uint8Array(llevo);
     let i = 0;
@@ -70,12 +71,87 @@
   }
 
   async function descifrar(clave) {
-    const claro = await abrirCifrado(await bajar('datos/h.bin', { cache: 'no-store' }), clave);
+    const buf = precarga.h || await bajar('datos/h.bin', { cache: 'no-store' });
+    const claro = await abrirCifrado(buf, clave);
     claveUsada = clave;
     return JSON.parse(new TextDecoder().decode(claro));
   }
 
+  /* ---------------- La barra del comienzo (él, 21-dic) ----------------
+     Antes de la clave se trae TODO lo que la página va a necesitar: los textos y su canción, los dos
+     cifrados (no hace falta la clave para bajarlos). Las frases nunca dicen «descargar» ni «cargando»:
+     son de la cena. La barra no corre más rápido que MIN_MS, para que las frases se alcancen a leer.
+     Si la red falla tres veces, igual deja entrar: lo que falte se trae después, como antes. */
+  const FRASES = [
+    'Planchando el mantel…',
+    'Poniendo los platos…',
+    'Calentando la cena…',
+    'Doblando las servilletas…',
+    'Buscando los fósforos para las velas…',
+    'Dándole cuerda a la caja de música…',
+    'Envolviendo los paquetes…',
+    'Sirviendo el vino…',
+  ];
+  const LISTA = 'La mesa está lista.';
+  const ENREDO = 'Se enredó una guirnalda… un momentito.';
+  const MIN_MS = 800 * 8;   // cada frase se ve al menos 0,8 s, aunque el internet sea rápido
+  const precarga = { h: null, c: null };
+
+  async function bajarConPaciencia(url, opciones, alProgreso, alFallar) {
+    for (let intento = 1; ; intento++) {
+      try { return await bajar(url, opciones, alProgreso); }
+      catch (e) {
+        if (intento >= 3) throw e;
+        alFallar();
+        await new Promise((r) => setTimeout(r, intento * 2000));
+      }
+    }
+  }
+
+  function precargar() {
+    const frase = $('#cargaFrase'), barra = $('#cargaBarra'), caja = $('#carga');
+    const llevo = { h: 0, c: 0 }, total = { h: 4500, c: 12e6 };   // estimados hasta que el servidor diga
+    let real = 0, listo = false, mostrada = -1, enredo = 0;
+    const t0 = performance.now();
+    const cuenta = (q) => (p, l, t) => { llevo[q] = l; if (t) total[q] = t; real = Math.min(1, (llevo.h + llevo.c) / (total.h + total.c)); };
+    const fallo = () => { enredo = performance.now() + 2500; };
+    const poner = (texto) => {
+      if (frase.textContent === texto) return;
+      frase.classList.add('cambia');
+      setTimeout(() => { frase.textContent = texto; frase.classList.remove('cambia'); }, 200);
+    };
+    return new Promise((resolver) => {
+      const cancion = DEV ? 'material/Robot_Voices__Lover.mp3' : 'datos/c.bin';
+      Promise.allSettled([
+        DEV ? Promise.resolve(null) : bajarConPaciencia('datos/h.bin', { cache: 'no-store' }, cuenta('h'), fallo).then((b) => { precarga.h = b; }),
+        bajarConPaciencia(cancion, {}, cuenta('c'), fallo).then((b) => { precarga.c = b; }),
+      ]).then(() => { listo = true; real = 1; });
+      (function marco() {
+        const t = performance.now() - t0;
+        const vista = Math.min(listo ? 1 : Math.min(real, 0.99), t / MIN_MS);
+        barra.style.width = (vista * 100).toFixed(1) + '%';
+        caja.setAttribute('aria-valuenow', Math.round(vista * 100));
+        if (performance.now() < enredo) poner(ENREDO);
+        else if (vista >= 1) poner(LISTA);
+        else {
+          const i = Math.min(FRASES.length - 1, Math.floor(vista * FRASES.length));
+          if (i !== mostrada || frase.textContent === ENREDO) { mostrada = i; poner(FRASES[i]); }
+        }
+        if (vista >= 1) { setTimeout(resolver, 900); return; }
+        requestAnimationFrame(marco);
+      })();
+    });
+  }
+
+  function mostrarClave() {
+    $('#carga').hidden = true;
+    const f = $('#formClave');
+    f.hidden = false; f.classList.add('llega');
+    $('#clave').focus();
+  }
+
   async function iniciar() {
+    await precargar();
     if (DEV) {
       const r = await fetch('privado/textos.json', { cache: 'no-store' });
       return servir(await r.json());
@@ -85,7 +161,7 @@
       try { return servir(await descifrar(guardada)); }
       catch (e) { if (e.message === 'clave') localStorage.removeItem(LS_CLAVE); }
     }
-    $('#clave').focus();
+    mostrarClave();
   }
 
   $('#formClave').addEventListener('submit', async (ev) => {
@@ -125,6 +201,7 @@
     setTimeout(() => {
       mesa.classList.remove('intro');
       mesa.classList.add('servida');
+      Cancion.traer().catch(() => {});   // ya está bajada: solo se abre, para que el paquete suene en el acto
       marcarNuevos();
     }, 3400);
     actualizarEtiqueta25();
@@ -418,9 +495,10 @@
         error = false; progreso = 0; emitir();
         const alProgreso = (p) => { progreso = p; emitir(); };
         cargando = (async () => {
-          const datos = DEV
-            ? await bajar('material/Robot_Voices__Lover.mp3', {}, alProgreso)
-            : await abrirCifrado(await bajar('datos/c.bin', {}, alProgreso), claveUsada);
+          // Normalmente ya llegó con la barra del comienzo: aquí solo se abre. Si no alcanzó a llegar, se trae ahora.
+          const crudo = precarga.c || await bajar(DEV ? 'material/Robot_Voices__Lover.mp3' : 'datos/c.bin', {}, alProgreso);
+          precarga.c = null;
+          const datos = DEV ? crudo : await abrirCifrado(crudo, claveUsada);
           url = URL.createObjectURL(new Blob([datos], { type: 'audio/mpeg' }));
           els = [new Audio(url), new Audio(url)];
           els.forEach((e) => { e.preload = 'auto'; });
@@ -648,8 +726,8 @@
     const hoja = () => abrirHoja({ sobre: T.paquete24.sobre, titulo: T.paquete24.titulo, texto: T.paquete24.texto, extra: reproductor() });
     if (estado.p24) { hoja(); return; }
     estado.p24 = true; guardar(); marcarVisto('p24');
-    // La canción (11,8 MB, D-14) se baja SOLO desde aquí: al tocar el paquete (decisión suya), no antes.
-    // Empieza ya, mientras se desata, y la primera vez arranca sola (el toque cuenta como permiso del navegador).
+    // La canción ya llegó con la barra del comienzo (él, 21-dic) y se abre al servir la mesa; si no, se trae aquí.
+    // La primera vez arranca sola (el toque cuenta como permiso del navegador).
     Cancion.traer().catch(() => {});
     abrirPaquete(p24, () => { hoja(); Cancion.tocar().catch(() => {}); });
   });
