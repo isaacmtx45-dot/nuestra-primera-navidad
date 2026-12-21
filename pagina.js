@@ -82,19 +82,17 @@
      cifrados (no hace falta la clave para bajarlos). Las frases nunca dicen «descargar» ni «cargando»:
      son de la cena. La barra no corre más rápido que MIN_MS, para que las frases se alcancen a leer.
      Si la red falla tres veces, igual deja entrar: lo que falte se trae después, como antes. */
-  const FRASES = [
+  const FRASES = [                // él eligió 5 frases de 2,5 s (21-dic)
     'Planchando el mantel…',
-    'Poniendo los platos…',
     'Calentando la cena…',
-    'Doblando las servilletas…',
     'Buscando los fósforos para las velas…',
-    'Dándole cuerda a la caja de música…',
     'Envolviendo los paquetes…',
     'Sirviendo el vino…',
   ];
   const LISTA = 'La mesa está lista.';
   const ENREDO = 'Se enredó una guirnalda… un momentito.';
-  const MIN_MS = 800 * 8;   // cada frase se ve al menos 0,8 s, aunque el internet sea rápido
+  const PASO_MS = 2500;                      // cada frase se queda al menos 2,5 s en pantalla
+  const MIN_MS = PASO_MS * FRASES.length;    // con internet rápido, la barra dura esto
   const precarga = { h: null, c: null };
 
   async function bajarConPaciencia(url, opciones, alProgreso, alFallar) {
@@ -111,7 +109,7 @@
   function precargar() {
     const frase = $('#cargaFrase'), barra = $('#cargaBarra'), caja = $('#carga');
     const llevo = { h: 0, c: 0 }, total = { h: 4500, c: 12e6 };   // estimados hasta que el servidor diga
-    let real = 0, listo = false, mostrada = -1, enredo = 0;
+    let real = 0, listo = false, mostrada = -1, enredo = 0, cambio = 0;
     const t0 = performance.now();
     const cuenta = (q) => (p, l, t) => { llevo[q] = l; if (t) total[q] = t; real = Math.min(1, (llevo.h + llevo.c) / (total.h + total.c)); };
     const fallo = () => { enredo = performance.now() + 2500; };
@@ -131,13 +129,13 @@
         const vista = Math.min(listo ? 1 : Math.min(real, 0.99), t / MIN_MS);
         barra.style.width = (vista * 100).toFixed(1) + '%';
         caja.setAttribute('aria-valuenow', Math.round(vista * 100));
-        if (performance.now() < enredo) poner(ENREDO);
-        else if (vista >= 1) poner(LISTA);
-        else {
-          const i = Math.min(FRASES.length - 1, Math.floor(vista * FRASES.length));
-          if (i !== mostrada || frase.textContent === ENREDO) { mostrada = i; poner(FRASES[i]); }
-        }
-        if (vista >= 1) { setTimeout(resolver, 900); return; }
+        // Las frases avanzan de una en una y ninguna se va antes de PASO_MS, aunque la descarga dé un salto
+        const ahoraMs = performance.now(), aguanto = ahoraMs - cambio >= PASO_MS;
+        if (ahoraMs < enredo) poner(ENREDO);
+        else if (vista >= 1 && aguanto) { poner(LISTA); setTimeout(resolver, 900); return; }
+        else if (mostrada < 0 || (aguanto && mostrada < Math.min(FRASES.length - 1, Math.floor(vista * FRASES.length)))) {
+          mostrada++; cambio = ahoraMs; poner(FRASES[mostrada]);
+        } else if (frase.textContent === ENREDO) poner(FRASES[mostrada]);
         requestAnimationFrame(marco);
       })();
     });
