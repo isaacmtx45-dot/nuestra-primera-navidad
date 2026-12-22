@@ -712,6 +712,8 @@ button.obj:active { scale: .96; }
   .mitad-el { left: auto; right: var(--borde); border-radius: 0 1.6cqmin 1.6cqmin 0; --desde: translateX(115%); }
   .mitad-ella { left: var(--borde); border-radius: 1.6cqmin 0 0 1.6cqmin; --desde: translateX(-115%); }
   .mitad-el .lugar, .mitad-ella .lugar { top: 4.4cqmin; bottom: auto; }
+  /* la manivela de la caja (al centro, arriba) quedaba pegada a la «S»: el nombre de su lado se corre a la derecha (él, 21-dic) */
+  .mitad-el .lugar { translate: calc(-50% + 4.5cqmin) 0; }
   .camino { left: 50%; right: auto; top: 0; bottom: 0; width: 15cqmin; height: auto; translate: -50% 0;
     background:
       linear-gradient(90deg, transparent 0 .9cqmin, var(--oro) .9cqmin 1.3cqmin, transparent 1.3cqmin calc(100% - 1.3cqmin), var(--oro) calc(100% - 1.3cqmin) calc(100% - .9cqmin), transparent calc(100% - .9cqmin)),
