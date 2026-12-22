@@ -13,6 +13,11 @@
   const LS_ESTADO = 'npn-estado';
   const REQUISITOS_BRINDIS = ['plato', 'caja', 'velas', 'p24'];
 
+  // Cada archivo de datos se pide con el hash de su contenido (lo pone herramientas/versionar.py): al restaurar
+  // una pestaña descartada, Chrome lo saca todo del caché sin preguntar, y así nunca junta textos viejos con este código
+  const VERSION_DATOS = { h: '6d44b6d66e', c: 'bbb4402b94' };
+  const H_BIN = 'datos/h.bin?v=' + VERSION_DATOS.h, C_BIN = 'datos/c.bin?v=' + VERSION_DATOS.c;
+
   let T = null;               // los textos, ya descifrados
   let estado = cargarEstado();
   let relojHoja = null;       // intervalo de la cuenta regresiva dentro de la hoja
@@ -71,7 +76,7 @@
   }
 
   async function descifrar(clave) {
-    const buf = precarga.h || await bajar('datos/h.bin', { cache: 'no-store' });
+    const buf = precarga.h || await bajar(H_BIN, { cache: 'no-store' });
     const claro = await abrirCifrado(buf, clave);
     claveUsada = clave;
     return JSON.parse(new TextDecoder().decode(claro));
@@ -119,9 +124,9 @@
       setTimeout(() => { frase.textContent = texto; frase.classList.remove('cambia'); }, 200);
     };
     return new Promise((resolver) => {
-      const cancion = DEV ? 'material/Robot_Voices__Lover.mp3' : 'datos/c.bin';
+      const cancion = DEV ? 'material/Robot_Voices__Lover.mp3' : C_BIN;
       Promise.allSettled([
-        DEV ? Promise.resolve(null) : bajarConPaciencia('datos/h.bin', { cache: 'no-store' }, cuenta('h'), fallo).then((b) => { precarga.h = b; }),
+        DEV ? Promise.resolve(null) : bajarConPaciencia(H_BIN, { cache: 'no-store' }, cuenta('h'), fallo).then((b) => { precarga.h = b; }),
         bajarConPaciencia(cancion, {}, cuenta('c'), fallo).then((b) => { precarga.c = b; }),
       ]).then(() => { listo = true; real = 1; });
       (function marco() {
@@ -536,7 +541,7 @@
         const alProgreso = (p) => { progreso = p; emitir(); };
         cargando = (async () => {
           // Normalmente ya llegó con la barra del comienzo: aquí solo se abre. Si no alcanzó a llegar, se trae ahora.
-          const crudo = precarga.c || await bajar(DEV ? 'material/Robot_Voices__Lover.mp3' : 'datos/c.bin', {}, alProgreso);
+          const crudo = precarga.c || await bajar(DEV ? 'material/Robot_Voices__Lover.mp3' : C_BIN, {}, alProgreso);
           precarga.c = null;
           const datos = DEV ? crudo : await abrirCifrado(crudo, claveUsada);
           url = URL.createObjectURL(new Blob([datos], { type: 'audio/mpeg' }));
