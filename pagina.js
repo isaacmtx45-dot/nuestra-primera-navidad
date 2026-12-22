@@ -609,26 +609,30 @@
   // Mientras suena, el paquete abierto brilla suave (para que se sepa de dónde sale y dónde se pausa)
   Cancion.oyentes.add(() => $('.paquete-24').classList.toggle('sonando', Cancion.sonando));
 
-  /* El título que va con la canción (él, 21-dic): un solo título a la vez. «Robot Voices» entra despacio
-     cuando arranca el piano; a los 137,3 s empieza Lover (medido: último acorde de Robot Voices en Do a los
-     136,7 s, primer Sol de Lover a los 137,26 s; él lo confirmó), así que «Robot Voices» termina de irse
-     justo ahí y entra «Lover». En el bucle el cambio va a la mitad del cruce de 5 s, donde las dos suenan
-     igual. Cada fundido dura 3 s (él lo eligió). Todo sale del tiempo de la canción, no de un reloj
-     aparte: con pausa el título se queda como está, y si se adelanta o se atrasa, se acomoda solo. */
-  const EMPIEZA_LOVER = 137.3, FUNDIDO_TITULO = 3;
+  /* El título que va con la canción: un solo título a la vez, con los segundos que dio él (22-dic):
+     «Robot Voices» entra en 0:13 y sale en 2:21; «Lover» entra en 2:32 y sale en 4:53; cada fundido dura
+     7 s y arranca en ese segundo. «Lover» termina de irse a los 5:00, después del final del archivo
+     (4:55,95): ese tramo cae en el cruce del bucle y se cuenta sobre la copia que entra, como si la canción
+     siguiera. Todo sale del tiempo de la canción, no de un reloj aparte: con pausa el título se queda como
+     está, y si se adelanta o se atrasa, se acomoda solo. */
+  const TITULOS_EN = [[13, 141], [152, 293]];   // [entra, sale] en segundos, uno por título
+  const FUNDIDO_TITULO = 7;
+  function opEnVuelta(cual, t) {
+    const [entra, sale] = TITULOS_EN[cual], k = (x) => Math.min(1, Math.max(0, x / FUNDIDO_TITULO));
+    return Math.min(k(t - entra), k(sale + FUNDIDO_TITULO - t));
+  }
   function tituloEn(m) {
-    const k = (x) => Math.min(1, Math.max(0, x / FUNDIDO_TITULO));
     if (!m || !isFinite(m.d) || !m.d) return { cual: 0, op: 0 };
-    const mitadCruce = m.d - Cancion.FUNDIDO / 2;
-    if (m.cruzando) {
-      const medio = Cancion.FUNDIDO / 2;
-      return m.tEntra < medio ? { cual: 1, op: k(mitadCruce - m.t) } : { cual: 0, op: k(m.tEntra - medio) };
+    // Los tiempos que cuentan: la vuelta que suena y, si hay, la anterior estirada (la copia nueva arrancó FUNDIDO s antes del final)
+    const vueltas = [m.t];
+    if (m.cruzando) vueltas.push(m.tEntra);
+    else if (m.vueltas > 0) vueltas.push(m.t + m.d - Cancion.FUNDIDO);
+    let mejor = { cual: 0, op: 0 };
+    for (const t of vueltas) for (const cual of [0, 1]) {
+      const op = opEnVuelta(cual, t);
+      if (op > mejor.op) mejor = { cual, op };
     }
-    if (m.t < EMPIEZA_LOVER) {
-      const desde = m.vueltas > 0 ? Cancion.FUNDIDO / 2 : 0;   // la primera vez, desde el segundo 0
-      return { cual: 0, op: Math.min(k(m.t - desde), k(EMPIEZA_LOVER - m.t)) };
-    }
-    return { cual: 1, op: Math.min(k(m.t - EMPIEZA_LOVER), k(mitadCruce - m.t)) };
+    return mejor;
   }
 
   /* El reproductor que va en la hoja del paquete 24 */
