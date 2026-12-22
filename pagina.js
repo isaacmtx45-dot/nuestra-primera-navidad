@@ -15,7 +15,7 @@
 
   // Cada archivo de datos se pide con el hash de su contenido (lo pone herramientas/versionar.py): al restaurar
   // una pestaña descartada, Chrome lo saca todo del caché sin preguntar, y así nunca junta textos viejos con este código
-  const VERSION_DATOS = { h: '6d44b6d66e', c: 'bbb4402b94' };
+  const VERSION_DATOS = { h: '6d44b6d66e', c: '5ef064aabd' };
   const H_BIN = 'datos/h.bin?v=' + VERSION_DATOS.h, C_BIN = 'datos/c.bin?v=' + VERSION_DATOS.c;
 
   let T = null;               // los textos, ya descifrados
