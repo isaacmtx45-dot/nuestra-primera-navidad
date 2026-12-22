@@ -132,7 +132,7 @@
         // Las frases avanzan de una en una y ninguna se va antes de PASO_MS, aunque la descarga dé un salto
         const ahoraMs = performance.now(), aguanto = ahoraMs - cambio >= PASO_MS;
         if (ahoraMs < enredo) poner(ENREDO);
-        else if (vista >= 1 && aguanto) { poner(LISTA); setTimeout(resolver, 900); return; }
+        else if (vista >= 1 && aguanto) { poner(LISTA); setTimeout(resolver, 1200); return; }
         else if (mostrada < 0 || (aguanto && mostrada < Math.min(FRASES.length - 1, Math.floor(vista * FRASES.length)))) {
           mostrada++; cambio = ahoraMs; poner(FRASES[mostrada]);
         } else if (frase.textContent === ENREDO) poner(FRASES[mostrada]);
@@ -141,11 +141,53 @@
     });
   }
 
-  function mostrarClave() {
-    $('#carga').hidden = true;
-    const f = $('#formClave');
-    f.hidden = false; f.classList.add('llega');
-    $('#clave').focus();
+  /* De la barra a la clave (él eligió la B, 21-dic): la frase se va, el bastón de caramelo crece hasta el
+     alto del campo, se le van las rayas y queda blanco; ahí se cambia por el campo de verdad (mismo sitio,
+     mismo alto), aparece «la clave de siempre» y el botón sube. La tarjeta crece sin saltar. ~1,8 s. */
+  const TRANSICION_MS = 1800;
+  async function mostrarClave() {
+    const carga = $('#carga'), f = $('#formClave'), campo = $('#clave');
+    const sinMovimiento = matchMedia('(prefers-reduced-motion: reduce)').matches || !carga.animate;
+    if (sinMovimiento || carga.hidden) {
+      carga.hidden = true; f.hidden = false; f.classList.add('llega'); campo.focus();
+      return;
+    }
+    const tarjeta = $('.entrada-tarjeta'), frase = $('#cargaFrase'), barra = $('.carga-barra'), rayas = $('#cargaBarra');
+    const boton = $('#formClave button');
+    // El alto del campo de la clave, medido sin que se vea
+    f.style.cssText = 'visibility:hidden;position:absolute;width:' + barra.offsetWidth + 'px';
+    f.hidden = false;
+    const altoCampo = campo.offsetHeight;
+    f.hidden = true; f.style.cssText = '';
+    const suave = 'cubic-bezier(.4,0,.2,1)';
+    const fin = (a) => a.finished.catch(() => {});
+    const anims = [
+      frase.animate([
+        { opacity: 1, height: frase.offsetHeight + 'px', minHeight: '0px', marginBottom: '14px' },
+        { opacity: 0, height: '0px', minHeight: '0px', marginBottom: '0px' },
+      ], { duration: 500, easing: suave, fill: 'forwards' }),
+      carga.animate([{ marginTop: '4px', marginBottom: '8px' }, { marginTop: '0px', marginBottom: '0px' }],
+        { duration: 500, easing: suave, fill: 'forwards' }),
+      rayas.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 600, delay: 300, easing: 'ease-in', fill: 'forwards' }),
+      barra.animate([
+        { height: '14px', borderRadius: '8px', backgroundColor: '#eadfca',
+          boxShadow: 'inset 0 1px 3px rgba(58,36,24,.3), 0 0 0 1px rgba(201,154,59,.55)' },
+        { height: altoCampo + 'px', borderRadius: '10px', backgroundColor: '#fff',
+          boxShadow: 'inset 0 0 0 1px rgba(58,36,24,.25), 0 0 0 0 rgba(201,154,59,0)' },
+      ], { duration: 800, delay: 300, easing: suave, fill: 'forwards' }),
+    ];
+    await Promise.all(anims.map(fin));
+    // Ya es un campo blanco del alto justo: se cambia por el de verdad y la tarjeta crece con el botón
+    const alto0 = tarjeta.offsetHeight;
+    carga.hidden = true; f.hidden = false; f.classList.add('aparece');
+    anims.forEach((a) => a.cancel());
+    const alto1 = tarjeta.offsetHeight;
+    const crecer = tarjeta.animate([{ height: alto0 + 'px', overflow: 'hidden' }, { height: alto1 + 'px', overflow: 'hidden' }],
+      { duration: 600, easing: suave });
+    const subir = boton.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 600, delay: 100, easing: 'ease-out', fill: 'backwards' });
+    await Promise.all([fin(crecer), fin(subir)]);
+    campo.focus();
   }
 
   async function iniciar() {
@@ -551,16 +593,43 @@
     });
 
     return {
-      traer, tocar, pausar, oyentes,
+      traer, tocar, pausar, oyentes, FUNDIDO,
       get sonando() { return sonando; }, get lista() { return !!url; }, get cargando() { return !!cargando && !url; },
       get progreso() { return progreso; }, get error() { return error; },
       // solo para la prueba (?dev): saltar cerca del final y mirar el cruce
       get estadoPrueba() { return { actual, cruzando, vueltas, t: els.map((e) => +e.currentTime.toFixed(2)), v: els.map((e) => +e.volume.toFixed(2)), pausado: els.map((e) => e.paused), d: els[0] && els[0].duration }; },
       saltar(seg) { els[actual].currentTime = seg; },
+      // Para el título que va con la canción: dónde va la que suena y, en el cruce, la que entra
+      get momento() {
+        const a = els[actual], b = els[1 - actual];
+        return a ? { t: a.currentTime, d: a.duration, cruzando, tEntra: b ? b.currentTime : 0, vueltas } : null;
+      },
     };
   })();
   // Mientras suena, el paquete abierto brilla suave (para que se sepa de dónde sale y dónde se pausa)
   Cancion.oyentes.add(() => $('.paquete-24').classList.toggle('sonando', Cancion.sonando));
+
+  /* El título que va con la canción (él, 21-dic): un solo título a la vez. «Robot Voices» entra despacio
+     cuando arranca el piano; a los 137,3 s empieza Lover (medido: último acorde de Robot Voices en Do a los
+     136,7 s, primer Sol de Lover a los 137,26 s; él lo confirmó), así que «Robot Voices» termina de irse
+     justo ahí y entra «Lover». En el bucle el cambio va a la mitad del cruce de 5 s, donde las dos suenan
+     igual. Cada fundido dura 3 s (él lo eligió). Todo sale del tiempo de la canción, no de un reloj
+     aparte: con pausa el título se queda como está, y si se adelanta o se atrasa, se acomoda solo. */
+  const EMPIEZA_LOVER = 137.3, FUNDIDO_TITULO = 3;
+  function tituloEn(m) {
+    const k = (x) => Math.min(1, Math.max(0, x / FUNDIDO_TITULO));
+    if (!m || !isFinite(m.d) || !m.d) return { cual: 0, op: 0 };
+    const mitadCruce = m.d - Cancion.FUNDIDO / 2;
+    if (m.cruzando) {
+      const medio = Cancion.FUNDIDO / 2;
+      return m.tEntra < medio ? { cual: 1, op: k(mitadCruce - m.t) } : { cual: 0, op: k(m.tEntra - medio) };
+    }
+    if (m.t < EMPIEZA_LOVER) {
+      const desde = m.vueltas > 0 ? Cancion.FUNDIDO / 2 : 0;   // la primera vez, desde el segundo 0
+      return { cual: 0, op: Math.min(k(m.t - desde), k(EMPIEZA_LOVER - m.t)) };
+    }
+    return { cual: 1, op: Math.min(k(m.t - EMPIEZA_LOVER), k(mitadCruce - m.t)) };
+  }
 
   /* El reproductor que va en la hoja del paquete 24 */
   function reproductor() {
@@ -570,8 +639,9 @@
     boton.type = 'button'; boton.className = 'repro-boton';
     const nombre = document.createElement('p');
     nombre.className = 'repro-nombre';
-    nombre.textContent = T.paquete24.cancion || '';
-    if (/\[BORRADOR/.test(nombre.textContent)) nombre.classList.add('borrador');
+    const titulos = T.paquete24.titulos || [];
+    nombre.textContent = titulos[0] || '';
+    nombre.style.opacity = 0;
     const estadoTxt = document.createElement('p');
     estadoTxt.className = 'repro-estado';
     caja.append(boton, nombre, estadoTxt);
@@ -594,7 +664,15 @@
       else Cancion.tocar().catch(() => {});
     });
     Cancion.oyentes.add(pintar);
-    caja.quitar = () => Cancion.oyentes.delete(pintar);
+    let cuadro = 0;
+    (function seguir() {
+      const { cual, op } = tituloEn(Cancion.momento);
+      if (nombre.textContent !== titulos[cual]) nombre.textContent = titulos[cual] || '';
+      nombre.dataset.cual = cual;
+      nombre.style.opacity = op.toFixed(3);
+      cuadro = requestAnimationFrame(seguir);
+    })();
+    caja.quitar = () => { Cancion.oyentes.delete(pintar); cancelAnimationFrame(cuadro); };
     pintar();
     return caja;
   }

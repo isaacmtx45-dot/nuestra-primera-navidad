@@ -82,8 +82,12 @@ button { font: inherit; color: inherit; }
 }
 @keyframes baston { to { background-position: 25.5px 0; } }
 .entrada form[hidden] { display: none; }
-.entrada form.llega { animation: llegar .5s ease-out; }
-@keyframes llegar { from { opacity: 0; transform: translateY(6px); } }
+.entrada form.llega { animation: llegar-clave .5s ease-out; }
+/* (antes se llamaba «llegar», igual que la de la mesa, y la de la mesa le ganaba: el formulario salía de golpe) */
+@keyframes llegar-clave { from { opacity: 0; transform: translateY(6px); } }
+/* De la barra a la clave (la B): el campo ocupa el sitio del bastón y la pista se asoma despacio */
+.entrada form.aparece input::placeholder { animation: asomar .7s ease-out; }
+@keyframes asomar { from { color: transparent; } }
 .entrada-msg { min-height: 1.4em; margin: 12px 0 0; font-size: 15px; color: var(--vino); }
 .entrada.sale { animation: desvanecer .6s forwards; }
 @keyframes desvanecer { to { opacity: 0; visibility: hidden; } }
@@ -679,7 +683,7 @@ button.obj:active { scale: .96; }
 .reproductor[data-estado="sonando"] .repro-boton { animation: latido 2.4s ease-in-out infinite; }
 .reproductor[data-estado="cargando"] .repro-boton { opacity: .6; }
 @keyframes latido { 50% { transform: scale(1.06); box-shadow: 0 3px 16px rgba(143,29,36,.5); } }
-.hoja-texto .repro-nombre { margin: 0; font-size: 17px; line-height: 1.3; }
+.hoja-texto .repro-nombre { margin: 0; font-size: 17px; line-height: 1.3; min-height: 1.3em; transition: opacity .15s linear; }
 .hoja-texto .repro-estado { margin: 2px 0 0; font-size: 13px; line-height: 1.35; color: #8a6a55; font-variant-numeric: tabular-nums; }
 .paquete-24.sonando .caja-p { animation: sonando-p 2.4s ease-in-out infinite; }
 @keyframes sonando-p { 50% { box-shadow: 0 1.4cqmin 2.2cqmin rgba(0,0,0,.4), 0 0 3cqmin 1cqmin rgba(242,193,78,.55); } }
