@@ -15,7 +15,7 @@
 
   // Cada archivo de datos se pide con el hash de su contenido (lo pone herramientas/versionar.py): al restaurar
   // una pestaña descartada, Chrome lo saca todo del caché sin preguntar, y así nunca junta textos viejos con este código
-  const VERSION_DATOS = { h: '6d44b6d66e', c: '5ef064aabd' };
+  const VERSION_DATOS = { h: 'e813aacbe8', c: '5ef064aabd' };
   const H_BIN = 'datos/h.bin?v=' + VERSION_DATOS.h, C_BIN = 'datos/c.bin?v=' + VERSION_DATOS.c;
 
   let T = null;               // los textos, ya descifrados
@@ -76,7 +76,7 @@
   }
 
   async function descifrar(clave) {
-    const buf = precarga.h || await bajar(H_BIN, { cache: 'no-store' });
+    const buf = precarga.h || await bajarConPaciencia(H_BIN, { cache: 'no-store' });
     const claro = await abrirCifrado(buf, clave);
     claveUsada = clave;
     return JSON.parse(new TextDecoder().decode(claro));
@@ -100,13 +100,16 @@
   const MIN_MS = PASO_MS * FRASES.length;    // con internet rápido, la barra dura esto
   const precarga = { h: null, c: null };
 
+  /* Toda descarga reintenta sola (L-659 [CMS], 24-dic): recién cambiado de wifi el primer intento puede fallar.
+     4 intentos, esperando 1,5 / 3 / 4,5 s entre uno y otro; nunca se guarda un fallo: el próximo uso vuelve a pedir. */
+  const INTENTOS = 4;
   async function bajarConPaciencia(url, opciones, alProgreso, alFallar) {
     for (let intento = 1; ; intento++) {
       try { return await bajar(url, opciones, alProgreso); }
       catch (e) {
-        if (intento >= 3) throw e;
-        alFallar();
-        await new Promise((r) => setTimeout(r, intento * 2000));
+        if (intento >= INTENTOS) throw e;
+        if (alFallar) alFallar();
+        await new Promise((r) => setTimeout(r, intento * 1500));
       }
     }
   }
@@ -248,6 +251,7 @@
       mesa.classList.add('servida');
       Cancion.traer().catch(() => {});   // ya está bajada: solo se abre, para que el paquete suene en el acto
       marcarNuevos();
+      Ayuda.iniciar();
     }, 3400);
     actualizarEtiqueta25();
     setInterval(actualizarEtiqueta25, 20000);
@@ -541,7 +545,7 @@
         const alProgreso = (p) => { progreso = p; emitir(); };
         cargando = (async () => {
           // Normalmente ya llegó con la barra del comienzo: aquí solo se abre. Si no alcanzó a llegar, se trae ahora.
-          const crudo = precarga.c || await bajar(DEV ? 'material/Robot_Voices__Lover.mp3' : C_BIN, {}, alProgreso);
+          const crudo = precarga.c || await bajarConPaciencia(DEV ? 'material/Robot_Voices__Lover.mp3' : C_BIN, {}, alProgreso);
           precarga.c = null;
           const datos = DEV ? crudo : await abrirCifrado(crudo, claveUsada);
           url = URL.createObjectURL(new Blob([datos], { type: 'audio/mpeg' }));
@@ -883,6 +887,7 @@
       return;
     }
     brindado = true;
+    Ayuda.brindando();
     $$('.copa').forEach(yaNoEsNuevo);
     marcarVisto('brindis');
     juntarCopas(true);
@@ -960,10 +965,11 @@
     soltarExtra();
     $('#hoja').hidden = true; $('#velo').hidden = true;
     if (trasHoja) { const f = trasHoja; trasHoja = null; setTimeout(f, 350); }
+    Ayuda.alCerrarHoja();
   }
   $('#hojaCerrar').addEventListener('click', cerrarHoja);
-  $('#velo').addEventListener('click', cerrarHoja);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarHoja(); });
+  $('#velo').addEventListener('click', () => { if (Ayuda.abierta()) Ayuda.cerrar(); else cerrarHoja(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (Ayuda.abierta()) Ayuda.cerrar(); else cerrarHoja(); } });
 
   let avisoT = null;
   function avisar(texto, faltan) {
@@ -974,7 +980,175 @@
     avisoT = setTimeout(() => a.classList.remove('visible'), 3200);
   }
 
-  if (DEV) window.__npn = { get estado() { return estado; }, get T() { return T; }, caja: Caja, cancion: Cancion, get audio() { return Sonido.ctx && Sonido.ctx.state; }, reiniciar() { localStorage.removeItem(LS_ESTADO); location.reload(); } };
+  /* ---------------- Ayuda (él, 24-dic) ----------------
+     El «?» de la cabecera abre «¿Qué puedo hacer aquí?»: lo que falta por ver (del estado que ya se guarda), cómo se usa
+     cada cosa con su «Muéstrame», la guía otra vez y, fijo al pie, «Pregúntale a Isaac» (WhatsApp). La primera vez, una
+     guía de 3 pasos que avanza cuando ella hace la cosa. Y tips sueltos si se queda quieta. Todos los textos vienen
+     cifrados (T.ayuda): aquí solo está el cómo. Nunca dicen qué hay dentro de nada. */
+  const Ayuda = (() => {
+    const panel = $('#ayuda'), boton = $('#ayudaBoton'), guiaEl = $('#guia');
+    const QUE = { platos: '.plato', velas: '.vela', caja: '.musica', paquetes: '.paquete', musica: '.paquete-24', brindis: '.copa' };
+    const visto = (q) => estado.vistos.includes(q);
+    const p25Listo = () => ahora() >= abre25();
+    const cuando25 = () => (ahora().toDateString() === abre25().toDateString() ? T.ayuda.falta.hoy : T.ayuda.falta.manana);
+    const abierta = () => !panel.hidden;
+    let guiaPaso = -1, guiaReloj = null, senalaReloj = null;
+
+    function falta() {
+      const F = T.ayuda.falta, de = (n, t) => `${n} ${F.de} ${t}`;
+      const nPlatos = +!!estado.platos.el + +!!estado.platos.ella, nVelas = estado.velas.filter(Boolean).length;
+      // El del 25 antes de las 7:00 no cuenta como faltante: se avisa aparte que hay que volver
+      const totalP = p25Listo() || estado.p25 ? 2 : 1, nP = +!!estado.p24 + +!!estado.p25;
+      const listoBrindis = REQUISITOS_BRINDIS.every(visto);
+      const filas = [
+        [F.platos, de(nPlatos, 2), nPlatos === 2],
+        [F.velas, de(nVelas, 4), nVelas === 4],
+        [F.tio, estado.tio ? F.ya : F.falta, !!estado.tio],
+        [F.caja, visto('caja') ? F.ya : F.falta, visto('caja')],
+        [F.paquetes, de(nP, totalP), nP === totalP],
+        [F.brindis, visto('brindis') ? F.ya : listoBrindis ? F.puedes : F.primero, visto('brindis')],
+      ];
+      return { filas, nota: totalP === 1 ? F.p25_espera.replace('{cuando}', cuando25()) : '', todo: filas.every((f) => f[2]) };
+    }
+
+    function pintar() {
+      const A = T.ayuda;
+      $('#ayudaTitulo').textContent = A.titulo;
+      const f = falta(), caja = $('#ayudaFalta');
+      caja.replaceChildren();
+      const h = document.createElement('h4'); h.textContent = A.falta_titulo; caja.append(h);
+      const ul = document.createElement('ul');
+      for (const [que, cuanto, listo] of f.filas) {
+        const li = document.createElement('li');
+        if (listo) li.className = 'listo';
+        const a = document.createElement('span'), b = document.createElement('span');
+        a.textContent = que; b.textContent = cuanto; li.append(a, b); ul.append(li);
+      }
+      caja.append(ul);
+      for (const [cls, txt] of [['todo', f.todo ? A.falta.todo : ''], ['nota', f.nota]]) {
+        if (!txt) continue;
+        const p = document.createElement('p'); p.className = cls; p.textContent = txt; caja.append(p);
+      }
+      const lista = $('#ayudaCosas');
+      lista.replaceChildren();
+      for (const c of A.cosas) {
+        if (c.tras && !estado[c.tras]) continue;          // la música solo cuando ya abrió el paquete del 24: no se adelanta
+        const li = document.createElement('li');
+        const div = document.createElement('div'), t = document.createElement('strong'), p = document.createElement('p');
+        t.textContent = c.titulo; p.textContent = c.texto.replace('{cuando}', cuando25());
+        div.append(t, p);
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'ayuda-muestrame'; b.textContent = A.muestrame; b.dataset.cosa = c.id;
+        b.addEventListener('click', () => muestrame(c.id));
+        li.append(div, b); lista.append(li);
+      }
+      $('#ayudaGuia').textContent = A.guia_otra;
+      const isaac = $('#ayudaIsaac');
+      isaac.textContent = A.preguntar;
+      isaac.href = `https://wa.me/${A.whatsapp}?text=${encodeURIComponent(A.mensaje)}`;
+    }
+
+    function abrir() {
+      if (guiaPaso === 2) terminarGuia();
+      pintar();
+      $('#aviso').classList.remove('visible');
+      $('#velo').hidden = false;
+      panel.hidden = false;
+      $('.ayuda-cuerpo').scrollTop = 0;
+      $('#ayudaCerrar').focus({ preventScroll: true });
+    }
+    function cerrar() {
+      if (!abierta()) return;
+      panel.hidden = true;
+      if ($('#hoja').hidden) $('#velo').hidden = true;
+      boton.focus({ preventScroll: true });
+    }
+    function muestrame(id) {
+      cerrar();
+      const els = $$('#mesa ' + QUE[id]);
+      clearTimeout(senalaReloj);
+      $$('#mesa .senala').forEach((e) => e.classList.remove('senala'));
+      void document.body.offsetWidth;                       // para que la animación arranque de nuevo si se pide dos veces
+      els.forEach((e) => e.classList.add('senala'));
+      senalaReloj = setTimeout(() => els.forEach((e) => e.classList.remove('senala')), 4800);
+    }
+
+    /* La guía: 0 «todo lo que late…» (pasa al cerrar la primera hoja) → 1 «lo que ya viste…» (pasa al tocar otra cosa)
+       → 2 «si te pierdes, toca el ?» (termina al tocarlo, con «Saltar» o a los 10 s) */
+    function mostrarGuia(i) {
+      clearTimeout(guiaReloj);
+      guiaPaso = i;
+      $('#guiaTexto').textContent = T.ayuda.guia[i];
+      $('#guiaSaltar').textContent = T.ayuda.saltar;
+      guiaEl.hidden = false;
+      document.body.classList.add('con-guia');
+      $('#pista').classList.add('oculta');
+      boton.classList.toggle('late', i === 2);
+      if (i === 2) guiaReloj = setTimeout(terminarGuia, 10000);
+    }
+    function terminarGuia() {
+      clearTimeout(guiaReloj);
+      guiaPaso = -1;
+      guiaEl.hidden = true;
+      document.body.classList.remove('con-guia');
+      boton.classList.remove('late');
+      if (!visto('guia')) { estado.vistos.push('guia'); guardar(); }
+    }
+    function alCerrarHoja() { if (guiaPaso === 0) mostrarGuia(1); }
+    // «Al tocar la siguiente cosa»: cualquier cosa de la mesa (con click: la caja se abre al soltar el dedo, y el clic llega igual)
+    $('#mesa').addEventListener('click', (e) => { if (guiaPaso === 1 && e.target.closest('button.obj')) mostrarGuia(2); }, true);
+
+    /* Tips sueltos: tras 15 s sin tocar nada, una línea sobre algo que NO ha hecho; cada uno una sola vez (se anota en
+       estado.vistos como «tip-…») y 45 s entre uno y otro. Nunca con una hoja o el panel abiertos, con la guía, girando la
+       caja ni durante el brindis. */
+    let quieta = performance.now(), ultimoTip = -Infinity, brindandoHasta = 0;
+    ['pointerdown', 'click', 'keydown', 'wheel'].forEach((ev) => document.addEventListener(ev, () => { quieta = performance.now(); }, true));
+    function siguienteTip() {
+      const pend = [
+        ['platos', !(estado.platos.el && estado.platos.ella)],
+        ['velas', !estado.velas.every(Boolean)],
+        ['tio', !estado.tio],
+        ['caja', !visto('caja')],
+        ['manivela', visto('caja') && !visto('manivela')],
+        ['p24', !estado.p24],
+        [p25Listo() ? 'p25_lista' : 'p25_espera', !estado.p25],
+        ['brindis', REQUISITOS_BRINDIS.every(visto) && !visto('brindis')],
+      ];
+      const hay = pend.find(([id, falta]) => falta && !visto('tip-' + id));
+      return hay && hay[0];
+    }
+    function mirarTips() {
+      const t = performance.now();
+      if (!T || !$('#mesa').classList.contains('servida') || document.hidden) return;
+      if (t - quieta < TIP_QUIETA_MS || t - ultimoTip < TIP_ENTRE_MS || t < brindandoHasta) return;
+      if (!$('#hoja').hidden || abierta() || guiaPaso >= 0 || gesto || $('#aviso').classList.contains('visible')) return;
+      const id = siguienteTip();
+      if (!id) return;
+      estado.vistos.push('tip-' + id); guardar();
+      ultimoTip = t;
+      avisar(T.ayuda.tips[id]);
+    }
+
+    function iniciar() {
+      boton.setAttribute('aria-label', T.ayuda.boton);
+      if (!visto('guia')) mostrarGuia(0);
+      setInterval(mirarTips, 1000);
+    }
+
+    boton.addEventListener('click', abrir);
+    $('#ayudaCerrar').addEventListener('click', cerrar);
+    $('#ayudaGuia').addEventListener('click', () => { cerrar(); mostrarGuia(0); });
+    $('#guiaSaltar').addEventListener('click', terminarGuia);
+    return {
+      iniciar, abrir, cerrar, abierta, alCerrarHoja, brindando() { brindandoHasta = performance.now() + 4500; },
+      get guiaPaso() { return guiaPaso; }, falta, siguienteTip,
+    };
+  })();
+  // Para la prueba (?dev&tips=rapido): los tips a los 1,5 s de quieta y con 3 s entre uno y otro
+  const TIP_QUIETA_MS = DEV && params.get('tips') === 'rapido' ? 1500 : 15000;
+  const TIP_ENTRE_MS = DEV && params.get('tips') === 'rapido' ? 3000 : 45000;
+
+  if (DEV) window.__npn = { get estado() { return estado; }, get T() { return T; }, caja: Caja, cancion: Cancion, get audio() { return Sonido.ctx && Sonido.ctx.state; }, reiniciar() { localStorage.removeItem(LS_ESTADO); location.reload(); }, ayuda: Ayuda };
 
   iniciar().catch((e) => { $('#claveMsg').textContent = 'Algo salió mal al poner la mesa.'; console.error(e); });
 })();

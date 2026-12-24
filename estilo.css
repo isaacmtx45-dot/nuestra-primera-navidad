@@ -735,3 +735,80 @@ button.obj:active { scale: .96; }
   .mesa.intro .mitad, .mesa.intro .camino, .mesa.intro .costura, .mesa.intro .obj { animation-duration: .01s; animation-delay: 0s; }
   .llama::before, .llama::after, .mesa::after { animation: none !important; }
 }
+
+/* ---------------- Ayuda (24-dic): el «?», la guía de la primera vez y el panel ---------------- */
+.ayuda-boton {
+  position: absolute; z-index: 20; top: max(6px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right));
+  width: 44px; height: 44px; border-radius: 50%; cursor: pointer;
+  border: 1.5px solid rgba(232,197,109,.75); background: rgba(40,20,10,.55); color: #fbe9c8;
+  font: 22px/1 var(--serif); box-shadow: 0 2px 8px rgba(0,0,0,.35);
+}
+.ayuda-boton:focus-visible { outline: 2px solid var(--oro-claro); outline-offset: 3px; }
+.ayuda-boton.late { animation: late-ayuda 1.2s ease-in-out infinite; }
+@keyframes late-ayuda { 50% { scale: 1.14; box-shadow: 0 0 0 6px rgba(232,197,109,.35), 0 2px 8px rgba(0,0,0,.35); } }
+
+/* «Muéstrame»: la cosa late más fuerte unos segundos (va después de .nuevo para ganarle) */
+.mesa.servida button.obj.senala { animation: senalar .8s ease-in-out 6; animation-delay: 0s; }
+@keyframes senalar {
+  0%, 100% { filter: none; scale: 1; }
+  50% { filter: drop-shadow(0 0 2.6cqmin rgba(255,220,140,1)) drop-shadow(0 0 .8cqmin #fff7e0); scale: 1.13; }
+}
+
+.guia {
+  position: fixed; z-index: 40; left: 50%; translate: -50% 0; bottom: max(14px, env(safe-area-inset-bottom));
+  width: min(92vw, 420px); box-sizing: border-box;
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 8px 8px 16px; border-radius: 16px;
+  background: rgba(251,245,232,.97); color: var(--tinta); box-shadow: 0 6px 22px rgba(0,0,0,.45);
+  animation: aparecer .4s;
+}
+.guia p { margin: 0; flex: 1; font-size: 15px; line-height: 1.35; }
+.guia-saltar {
+  flex: none; min-width: 64px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; cursor: pointer;
+  background: rgba(58,36,24,.08); color: var(--tinta); font: 14px var(--serif);
+}
+body.con-guia .aviso { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 76px); }
+
+.ayuda {
+  position: fixed; z-index: 51; left: 50%; bottom: 0; translate: -50% 0;
+  width: min(560px, 100%); max-height: 86svh; box-sizing: border-box;
+  display: flex; flex-direction: column;
+  background: var(--papel); color: var(--tinta);
+  border-radius: 20px 20px 0 0; box-shadow: 0 -10px 40px rgba(0,0,0,.45);
+  animation: subir .45s cubic-bezier(.2,.8,.2,1);
+}
+.ayuda[hidden] { display: none; }
+.ayuda-cuerpo { flex: 1; min-height: 0; overflow-y: auto; padding: 22px 20px 10px; }
+.ayuda-cerrar {
+  position: sticky; top: 0; float: right; margin: -8px -6px 0 0;
+  width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer;
+  background: rgba(58,36,24,.08); color: var(--tinta); font-size: 16px;
+}
+.ayuda h3 { margin: 0 0 12px; font-size: 24px; font-weight: normal; line-height: 1.15; }
+.ayuda-falta { margin: 0 0 14px; padding: 10px 14px; border-radius: 14px; background: rgba(31,90,61,.08); box-shadow: inset 0 0 0 1px rgba(31,90,61,.2); }
+.ayuda-falta h4 { margin: 0 0 6px; font-size: 13px; font-weight: normal; letter-spacing: .14em; text-transform: uppercase; color: var(--pino); }
+.ayuda-falta ul { margin: 0; padding: 0; list-style: none; }
+.ayuda-falta li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; font-size: 16px; }
+.ayuda-falta li span:last-child { color: #8a6a55; text-align: right; }
+.ayuda-falta li.listo span:last-child { color: var(--pino); }
+.ayuda-falta .nota, .ayuda-falta .todo { margin: 6px 0 0; font-size: 15px; font-style: italic; color: var(--vino); }
+.ayuda-cosas { margin: 0; padding: 0; list-style: none; }
+.ayuda-cosas li { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(58,36,24,.1); }
+.ayuda-cosas strong { display: block; font-weight: normal; font-size: 18px; color: var(--vino); }
+.ayuda-cosas p { margin: 2px 0 0; font-size: 15px; line-height: 1.45; }
+.ayuda-muestrame, .ayuda-guia {
+  min-height: 44px; padding: 0 14px; border-radius: 12px; cursor: pointer;
+  border: 1px solid rgba(143,29,36,.35); background: transparent; color: var(--vino); font: 14px var(--serif);
+}
+.ayuda-guia { display: block; margin: 8px 0 4px; width: 100%; }
+.ayuda-pie { flex: none; padding: 10px 20px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid rgba(58,36,24,.12); background: var(--papel); border-radius: 0 0 0 0; }
+.ayuda-isaac {
+  display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 14px;
+  background: var(--pino); color: #fff; text-decoration: none; font-size: 16px; box-shadow: 0 3px 10px rgba(31,90,61,.35);
+}
+.ayuda-isaac:focus-visible, .ayuda-muestrame:focus-visible, .ayuda-guia:focus-visible, .guia-saltar:focus-visible { outline: 2px solid var(--oro); outline-offset: 2px; }
+@media (min-aspect-ratio: 1/1) {
+  .ayuda { top: 50%; bottom: auto; translate: -50% -50%; border-radius: 18px; }
+  .ayuda-pie { border-radius: 0 0 18px 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .ayuda-boton.late, .mesa.servida button.obj.senala { animation: none; outline: 3px solid var(--oro-claro); } }

@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#2a160d">
 <title>Nuestra primera Navidad</title>
-<link rel="stylesheet" href="estilo.css?v=35a7cf912d">
+<link rel="stylesheet" href="estilo.css?v=5bc3ea603e">
 </head>
 <body>
 
@@ -33,6 +33,8 @@
   <header class="cabeza">
     <h2>Nuestra primera Navidad</h2>
     <p id="pista" class="pista">toca lo que quieras de la mesa</p>
+    <!-- La ayuda (24-dic): los textos vienen cifrados -->
+    <button id="ayudaBoton" class="ayuda-boton" type="button" aria-haspopup="dialog">?</button>
   </header>
 
   <div class="marco">
@@ -95,8 +97,23 @@
   <div id="hojaTexto" class="hoja-texto"></div>
 </article>
 
+<!-- Guía de la primera vez (24-dic) -->
+<div id="guia" class="guia" hidden aria-live="polite"><p id="guiaTexto"></p><button id="guiaSaltar" class="guia-saltar" type="button"></button></div>
+
+<!-- Panel de ayuda: qué se puede hacer, lo que falta y a quién preguntar -->
+<section id="ayuda" class="ayuda" hidden role="dialog" aria-modal="true" aria-labelledby="ayudaTitulo">
+  <div class="ayuda-cuerpo">
+    <button id="ayudaCerrar" class="ayuda-cerrar" type="button" aria-label="Cerrar">✕</button>
+    <h3 id="ayudaTitulo"></h3>
+    <div id="ayudaFalta" class="ayuda-falta"></div>
+    <ul id="ayudaCosas" class="ayuda-cosas"></ul>
+    <button id="ayudaGuia" class="ayuda-guia" type="button"></button>
+  </div>
+  <div class="ayuda-pie"><a id="ayudaIsaac" class="ayuda-isaac" target="_blank" rel="noopener"></a></div>
+</section>
+
 <div id="aviso" class="aviso" aria-live="polite"></div>
 
-<script src="pagina.js?v=9ca11a5a72"></script>
+<script src="pagina.js?v=90cf8cf05d"></script>
 </body>
 </html>
